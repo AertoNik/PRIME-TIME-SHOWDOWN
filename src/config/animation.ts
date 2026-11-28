@@ -195,6 +195,21 @@ export const GAITS: Record<IdleStyle, GaitProfile> = {
     contactSquash: 0.028,
     turnRate: 18,
   },
+  // Beta 2.8 — FLINT: a captain's sea legs — a wide, rolling gait (the deck moves under him), a swagger of the shoulders,
+  // a heavy heel strike and an unhurried turn: the musket is long and he carries it like a part of himself
+  buccaneer: {
+    strideLength: 2.25,
+    legSwing: 0.78,
+    kneeLift: 1.1,
+    bob: 0.046,
+    sway: 0.075,
+    lean: 0.12,
+    accelLean: 0.08,
+    turnBank: 0.1,
+    armBob: 0.05,
+    contactSquash: 0.032,
+    turnRate: 16,
+  },
 };
 
 /** Weapon handling: recoil spring and how much of the body follows each shot. */
@@ -230,6 +245,8 @@ export const RECOIL: Record<WeaponType, RecoilProfile> = {
   cane: { kick: 6, stiffness: 430, damping: 22, spine: 0.005, shove: 0.12, slide: 0.03, shake: 0 },
   // Alpha 1.9.8 — ACE's GOLDEN ACE: a duel revolver — a crisp upward snap of the wrist, a quick clean return
   revolver: { kick: 13, stiffness: 400, damping: 19, spine: 0.009, shove: 0.18, slide: 0.05, shake: 0 },
+  // Beta 2.8 — FLINT's flintlock musket: one deep shove into the shoulder per shot, a slow heavy return (black powder)
+  musket: { kick: 9, stiffness: 260, damping: 15, spine: 0.024, shove: 0.6, slide: 0.11, shake: 0.012 },
 };
 
 /**
@@ -289,6 +306,9 @@ export const FIRE_STYLE: Record<WeaponType, FireStyle> = {
   // Alpha 1.9.8 — ACE: the duelist's draw — the revolver arm locks out, a sharp snap of the wrist, the shoulders square to
   // the target and the chest stays open to the camera; a measured rhythm, never a spray
   revolver: { firstShot: 1.3, series: [1, 0.85, 0.95], twist: 0.07, chest: 0.045, dip: 0.03, nod: 0.04, sway: 0.03, brace: 0.14, braceAmt: 0.35, climb: 0.15, lean: 0.055, push: 0.03, weight: 0.85 },
+  // Beta 2.8 — FLINT: the musket shouldered and the cheek laid on the stock a moment before the flint falls (brace), then
+  // one big kick — the chest rocks back, the knees take it, a step of weight onto the heels; no rhythm, every shot a shot
+  musket: { firstShot: 1.25, series: [1], twist: 0.04, chest: 0.1, dip: 0.1, nod: 0.07, sway: 0, brace: 0.26, braceAmt: 0.9, climb: 0.16, lean: 0.085, push: 0.065, weight: 1.3 },
 };
 
 export const HIT_REACTION = {
@@ -330,6 +350,10 @@ export const VICTORY_SETS = {
   // Alpha 1.9.8 — ACE: the cuff adjusted, then a bow to the camera / GOLDEN ACE spun on the finger and holstered at the hip
   // with a wink / both arms open to the crowd under a golden spotlight (the headliner's curtain call)
   headliner: ['ace_cuff_bow', 'ace_spin_holster', 'ace_curtain_call'],
+  // Beta 2.8 — FLINT: the musket raised one-handed and fired into the sky (flash and smoke) / a captain's sweeping bow, the
+  // hand from the tricorn's brim out wide / a lookout — the hand shading the eyes along the horizon, then the musket laid
+  // on the shoulder with a satisfied nod
+  buccaneer: ['flint_skyshot', 'flint_bow', 'flint_lookout'],
 } as const satisfies Record<VictoryStyle, readonly string[]>;
 
 export type VictoryMove = (typeof VICTORY_SETS)[VictoryStyle][number];
@@ -370,6 +394,8 @@ export const DEFEAT_SETS = {
   clockwork: ['winddown', 'slump', 'glance', 'jam'],
   // ACE: a wry tilt of the head while he straightens the cuff
   headliner: ['cufffix', 'shrug', 'exhale', 'glance'],
+  // FLINT: the tricorn pulled down over the eyes, a slow shake of the head («the sea took this one»)
+  buccaneer: ['hatdown', 'exhale', 'glance', 'slump'],
 } as const satisfies Record<IdleStyle, readonly string[]>;
 
 export type DefeatMove = (typeof DEFEAT_SETS)[IdleStyle][number] | 'draw';
@@ -405,6 +431,8 @@ export const FLAIR_SETS = {
   clockwork: ['salute', 'tick', 'clockbow'],
   // ACE: the cuff / GOLDEN ACE spun on the finger (as in 1.9.8)
   headliner: ['cuff', 'acespin', 'crowd'],
+  // FLINT: a look at the horizon under the hand / the musket on the shoulder, a swagger / the beard stroked / the brim tapped
+  buccaneer: ['lookout', 'shoulder', 'beard', 'brim'],
 } as const satisfies Record<VictoryStyle, readonly string[]>;
 
 export type FlairMove = (typeof FLAIR_SETS)[VictoryStyle][number];
@@ -412,4 +440,6 @@ export type FlairMove = (typeof FLAIR_SETS)[VictoryStyle][number];
 /** How long a lobby gesture lasts (s): ease-in, hold, ease-out; 1.6 s unless listed. */
 export const FLAIR_TIME: Partial<Record<FlairMove, number>> = { scan: 2.4, wave: 2.0, check: 2.0, bow: 2.0, heart: 2.1, glove: 1.9, neck: 1.8, shrugroll: 1.9, jab: 1.7, stretch: 2.0, tick: 1.9, pump: 1.4, point: 1.7,
   // Beta 2.5: the new gesture of each style
-  crossdraw: 1.9, chestbeat: 1.8, bounce: 1.7, radio: 2.2, holster: 1.9, releve: 2.2, beckon: 1.8, watch: 2.2, hiss: 1.8, clockbow: 2.1, crowd: 2.3 };
+  crossdraw: 1.9, chestbeat: 1.8, bounce: 1.7, radio: 2.2, holster: 1.9, releve: 2.2, beckon: 1.8, watch: 2.2, hiss: 1.8, clockbow: 2.1, crowd: 2.3,
+  // Beta 2.8 — FLINT
+  lookout: 2.4, shoulder: 2.0, beard: 1.9, brim: 1.5 };

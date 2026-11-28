@@ -143,6 +143,12 @@ export interface LeagueMe {
   place: number | null;
   track: { tiers: { tier: number; at: number; tokens: number; title: string | null; emblem: boolean }[]; claimed: number[] };
   upgrades: Record<string, number>;
+  /**
+   * Beta 2.8 — FIGHTER PROGRESSION (absent on an older server): the best league step ever reached (1–22), the highest
+   * STORED level it opens (`cap`; shown = stored + 1), the step that opens more (null: all open), the server's price
+   * table (stored level → tokens for the next) and the per-level HP / damage share (PvE only). `on`: purchases open.
+   */
+  progression?: { on: boolean; step: number; cap: number; nextStep: number | null; maxLevel: number; cost: number[]; hp: number; dmg: number };
   /** 1.9.6 (absent on an older server): the PRIME TOKENS exchange and this game week's fight air points. */
   exchange?: { on: boolean; items: { item: string; tokens: number; owned: boolean }[]; owned: string[] };
   airWeek?: { got: number; cap: number };
@@ -284,6 +290,13 @@ export class LeagueApi {
   }
   claim(tier: number): Promise<{ ok: boolean; tokens?: number; duplicate?: boolean }> {
     return this.api.league('POST', '/track/claim', { tier });
+  }
+  /**
+   * Beta 2.8 — FIGHTER PROGRESSION: one level of `fighter` for PRIME TOKENS. The server checks everything (ownership,
+   * the league step, the price, the balance) and answers with the new level and balance; `op` makes a repeat harmless.
+   */
+  upgrade(fighter: FighterId, op: string): Promise<{ ok: boolean; level: number; tokens: number; cost?: number; next?: number | null; cap?: number; duplicate?: boolean }> {
+    return this.api.league('POST', '/upgrade', { fighter, op });
   }
   /** 1.9.6: one PRIME TOKENS exchange item (once per account; `op` makes a repeat harmless). */
   exchange(item: string, op: string): Promise<{ ok: boolean; item: string; cost?: number; tokens: number; duplicate?: boolean }> {

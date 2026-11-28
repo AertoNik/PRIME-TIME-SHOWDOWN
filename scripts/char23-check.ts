@@ -136,7 +136,7 @@ const jitter = (i: number) => [1 / 40, 1 / 90, 1 / 60, 1 / 25, 1 / 120, 1 / 60][
   const noRestart = d.defeatRoutine === DEFEAT_SETS.champion[1];
   check('precedence: a knocked-out fighter never reacts, a winner never reacts, a knock-out ends a reaction, a reaction is not restarted', koFirst && winFirst && started && koWins && noRestart);
 }
-check('every idle style has 3–4 reactions of its own, a draw has one neutral move; each victory style keeps its routines', (Object.keys(DEFEAT_SETS) as (keyof typeof DEFEAT_SETS)[]).every((k) => DEFEAT_SETS[k].length >= 3 && DEFEAT_SETS[k].length <= 4 && k in VICTORY_SETS === k in VICTORY_SETS) && Object.keys(DEFEAT_SETS).length === 12);
+check('every idle style has 3–4 reactions of its own, a draw has one neutral move; each victory style keeps its routines', (Object.keys(DEFEAT_SETS) as (keyof typeof DEFEAT_SETS)[]).every((k) => DEFEAT_SETS[k].length >= 3 && DEFEAT_SETS[k].length <= 4 && k in VICTORY_SETS === k in VICTORY_SETS) && Object.keys(DEFEAT_SETS).length === 13); // (Beta 2.8: + FLINT's buccaneer)
 {
   // the same reaction never twice in a row for a look (unless forced)
   let same = 0;
@@ -343,7 +343,11 @@ if (fs.existsSync(`${PUB}/src/combat`)) {
       : f === 'Match.ts'
         ? t.replace(/\n  \/\*\*\n   \* Beta 2\.7 LIVE DUELS:[\s\S]*?\*\/\n  live\?: boolean;/, '').replace('cfg.live ? { ...playerProfile } : enemyProfile', 'enemyProfile')
         : t;
-  check(`src/combat/** = the published files (${a.length}); only the Beta 2.7 live lines differ`, a.join() === b.join() && a.every((f) => read(`src/combat/${f}`) === read(`${PUB}/src/combat/${f}`) || no27(f, read(`src/combat/${f}`)) === read(`${PUB}/src/combat/${f}`)));
+  // (Beta 2.8 PIRATE BROADCAST changes the fight ON PURPOSE — FLINT, BROADSIDE, the new cover: then the files may differ
+  // only together with a new engine locked by decision in scripts/lib/simLock.ts, never as a side effect)
+  const same = a.join() === b.join() && a.every((f) => read(`src/combat/${f}`) === read(`${PUB}/src/combat/${f}`) || no27(f, read(`src/combat/${f}`)) === read(`${PUB}/src/combat/${f}`));
+  const pubSim = fs.existsSync(`${PUB}/src/league/simVersion.ts`) ? read(`${PUB}/src/league/simVersion.ts`) : '';
+  check(`src/combat/** = the published files (${a.length}; only the Beta 2.7 live lines differ) — or changed on purpose with a newly locked engine (${same ? 'unchanged' : 'Beta 2.8, SIM ' + SIM_LOCK})`, a.join() === b.join() && (same || (read('src/league/simVersion.ts').includes(SIM_LOCK) && !pubSim.includes(SIM_LOCK))));
 }
 check('SIM_VERSION = the locked engine (scripts/lib/simLock.ts)', read('src/league/simVersion.ts').includes(SIM_LOCK));
 

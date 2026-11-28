@@ -219,8 +219,8 @@ function rulesChecks(): void {
   section('Правила: ACE и его карта');
   check('ACE = fighter id `ace` (АЙЗ), signature `main_event` (MAIN EVENT, the GOLDEN ACE revolver), exclusive to ace, in his default deck', FIGHTERS.ace.name === 'АЙЗ' && FIGHTERS.ace.signature === 'main_event' && CARDS.main_event.exclusive === 'ace' && /GOLDEN ACE/.test(CARDS.main_event.desc) && ACE_DECK.includes('main_event'));
   check('ACE is a league fighter (roster of the character menu) — the league has to take his signature', LEAGUE_FIGHTERS.includes('ace'));
-  check(`every league fighter's signature is a league card now (${LEAGUE_FIGHTERS.length}/${LEAGUE_FIGHTERS.length}; before 2.6.1 ACE's was the only one missing)`, LEAGUE_FIGHTERS.every((f) => isLeagueCard(FIGHTERS[f].signature)) && LEAGUE_FIGHTERS.filter((f) => !CARD_KIND[FIGHTERS[f].signature]).join() === 'ace');
-  check('the league deck rule = the 29 cards of CARD_KIND + MAIN EVENT («attack»), nothing else', Object.keys(LEAGUE_DECK_KIND).length === 30 && LEAGUE_DECK_KIND.main_event === 'attack' && Object.entries(CARD_KIND).every(([c, k]) => (LEAGUE_DECK_KIND as any)[c] === k));
+  check(`every league fighter's signature is a league card now (${LEAGUE_FIGHTERS.length}/${LEAGUE_FIGHTERS.length}; before 2.6.1 ACE's was the only one missing)`, LEAGUE_FIGHTERS.every((f) => isLeagueCard(FIGHTERS[f].signature)) && LEAGUE_FIGHTERS.filter((f) => !CARD_KIND[FIGHTERS[f].signature]).join() === 'ace,flint'); // (Beta 2.8: FLINT's BROADSIDE the same way)
+  check('the league deck rule = the 29 cards of CARD_KIND + MAIN EVENT and (Beta 2.8) BROADSIDE («attack»), nothing else', Object.keys(LEAGUE_DECK_KIND).length === 31 && LEAGUE_DECK_KIND.main_event === 'attack' && LEAGUE_DECK_KIND.broadside === 'attack' && Object.entries(CARD_KIND).every(([c, k]) => (LEAGUE_DECK_KIND as any)[c] === k));
   check('still not league cards: DIRECTOR\'S CUT (the boss\'s), SHOWTIME, MAGNET PULL, SAFE CUT (1.9.8 — the fight would change)', (['directors_cut', 'showtime', 'magnet_pull', 'safe_cut'] as CardId[]).every((c) => !isLeagueCard(c)));
 
   section('Правила: бой и SIM не изменились');

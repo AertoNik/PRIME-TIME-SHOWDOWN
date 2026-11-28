@@ -29,4 +29,5 @@ export const POSTER_POSE: Partial<Record<VictoryStyle, { move: string; at: numbe
   nightstar: { move: 'night_cape', at: 1.5 }, // LUCIEN: the collar opened, cane up
   clockwork: { move: 'clock_wind', at: 2.0 }, // CRAX: both arms up
   headliner: { move: 'ace_curtain_call', at: 1.9 }, // ACE: arms open, GOLDEN ACE raised
+  buccaneer: { move: 'flint_skyshot', at: 0.75 }, // FLINT (Beta 2.8): the musket raised to the sky, chin up, a beat before the shot
 };

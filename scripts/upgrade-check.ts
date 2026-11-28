@@ -64,6 +64,8 @@ function oldSave(): any {
   const s = defaultSave() as any;
   delete s.fighters.crax;
   delete s.fighters.ace;
+  // (Beta 2.8: FLINT too — the 1.8.4 server does not know him either)
+  delete s.fighters.flint;
   return s;
 }
 

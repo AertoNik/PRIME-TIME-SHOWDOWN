@@ -2,12 +2,16 @@ import type { WeaponType } from './types';
 
 export type HairStyle = 'spiky' | 'buzz' | 'buns' | 'cap' | 'beanie' | 'mohawk' | 'ponytail' | 'quiff' | 'slick' | 'curtain' | 'bob' | 'swept' | 'crest' | 'pompadour' | 'shako' | 'wave'
   // Beta 2.7.5: ACE — BLACK TIE
-  | 'sidepart';
+  | 'sidepart'
+  // Beta 2.8: FLINT — a cocked tricorn over long hair, two beaded braids at the temples, a tied queue
+  | 'tricorn';
 export type TopStyle = 'bomber' | 'vest' | 'tech' | 'windbreaker' | 'puffer' | 'racer' | 'pads' | 'coat' | 'track' | 'moto' | 'tailcoat' | 'runner' | 'suit' | 'idol' | 'pilot' | 'tunic' | 'tux'
   // Alpha 1.9.8: PRIME SHOP skins of KAI (CUE MASTER) and RINA (DUNE MIRAGE)
   | 'hustler' | 'nomad'
   // Beta 2.7.5: ACE — BLACK TIE (a black dinner jacket with shawl lapels, a white silk opera scarf)
-  | 'blacktie';
+  | 'blacktie'
+  // Beta 2.8: FLINT — a captain's frock coat over a waistcoat, a jabot, a baldric, a sash and a belt
+  | 'pirate';
 export type PantsStyle = 'track' | 'cargo' | 'jogger' | 'tailored';
 export type BodyType = 'lean' | 'heavy' | 'slim' | 'athletic' | 'svelte';
 export type Accessory = 'headphones' | 'chain' | 'headset' | 'goggles' | 'wristbands' | 'stubble' | 'beard' | 'earring' | 'blush' | 'visor' | 'belt' | 'shades' | 'choker'
@@ -18,7 +22,9 @@ export type Accessory = 'headphones' | 'chain' | 'headset' | 'goggles' | 'wristb
   // Alpha 1.9.8: CUE MASTER — a green dealer's eyeshade, sleeve garters; DUNE MIRAGE — an indigo desert scarf
   | 'eyeshade' | 'armbands' | 'scarf'
   // Beta 2.7.5: BLACK TIE — a gold dress watch on the left wrist
-  | 'watch';
+  | 'watch'
+  // Beta 2.8: FLINT — a cutlass in its scabbard on the left hip (decoration: he fights with the musket), a short captain's beard
+  | 'cutlass' | 'captainbeard';
 
 /** Visual recipe for a procedurally built fighter. */
 export interface LookDef {
@@ -35,6 +41,8 @@ export interface LookDef {
    * muzzle point stays the class's, so shots leave exactly where the simulation and the effects expect them.
    */
   weaponModel?: 'clockwork';
+  /** Beta 2.8 — the hat of a hat hairstyle (FLINT's tricorn): felt and braid colours. */
+  hat?: { main: number; trim: number };
   body: BodyType;
   skin: number;
   hair: { style: HairStyle; color: number; color2: number };
@@ -422,6 +430,37 @@ export const LOOKS: Record<string, LookDef> = {
     rim: 0xfff0d0,
     headScale: 0.92,
     headShape: { w: 0.93, h: 1.07 },
+  },
+  // Beta 2.8 — FLINT (ФЛИНТ) «КАПИТАН»: the captain of the studio's pirate flagship — an athletic, weathered build, a sun-
+  // tanned face with a strong jaw, a short dark-brown beard and a confident grin, sea-grey eyes under stern brows; a black
+  // felt tricorn edged in gold braid with a gold PRIME-star cockade over long dark hair, two thin braids with gold beads at
+  // the temples and a queue tied with a burgundy ribbon; a gold ring in the ear; a burgundy frock coat with navy facings,
+  // gold buttons and wide navy cuffs edged in gold, long skirts and back tails; a navy waistcoat with gold buttons, a
+  // linen shirt and jabot; a brown leather baldric with a brass buckle, an ochre sash knotted on the hip under a wide belt;
+  // navy breeches, tall brown bucket-top boots with brass buckles; a cutlass in its scabbard on the left hip (decoration)
+  // — and a flintlock musket: a walnut stock, an iron barrel with brass bands, a brass lock plate and butt plate.
+  flint: {
+    id: 'flint',
+    body: 'athletic',
+    skin: 0xd8a37c,
+    hair: { style: 'tricorn', color: 0x1f1510, color2: 0x3b2618 },
+    hat: { main: 0x16120f, trim: 0xe0b04a },
+    top: { style: 'pirate', main: 0x7c1b29, accent: 0xe0b04a, trim: 0x1b2542, inner: 0xeee3cc },
+    pants: { style: 'tailored', main: 0x1b2542, accent: 0xe0b04a },
+    shoes: { main: 0x3a2416, accent: 0xc89a3c, sole: 0x170d08, boots: true },
+    gloves: 0x5a3922,
+    fingerless: false,
+    eyes: 0x4a6a78,
+    brow: 'stern',
+    mouth: 'smirk',
+    accessories: ['stubble', 'captainbeard', 'earring', 'cutlass'],
+    face: { cheekbones: 0.75, jaw: 0.85, eyeHeight: 0.95, archedBrows: false, grin: true, browFlash: true },
+    weapon: 'musket',
+    weaponColor: 0x6e3f22,
+    weaponDark: 0x2e3138,
+    glow: 0xffb04a,
+    rim: 0xffd9a0,
+    headScale: 0.94,
   },
   // Crash: heavy brawler in a sleeveless black jersey with big pink shoulder pads
   // and a tall hot-pink quiff — a different silhouette from Bruno and Tank.

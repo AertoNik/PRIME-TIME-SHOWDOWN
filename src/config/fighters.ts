@@ -419,11 +419,61 @@ export const FIGHTERS: Record<FighterId, FighterDef> = {
     idleStyle: 'headliner',
     theme: { main: '#d9b24a', accent: '#3fe0d0', dark: '#141822' },
   },
+  // Beta 2.8 — PIRATE BROADCAST: FLINT (ФЛИНТ), the captain of the studio's pirate flagship — a permanent contract star
+  // (career dollars). A flintlock musket: one slow, heavy round at a time (no burst, no spread, no homing). PRIMED POWDER
+  // pays the first shot after a pause; BROADSIDE is a backflip, a musket shot and a cannon shot. Tuned with headless
+  // fights against the whole roster (docs/BETA_2_8_DEVELOPMENT_REPORT.md): mid-pack, never the best.
+  flint: {
+    id: 'flint',
+    name: 'ФЛИНТ',
+    nickname: 'КАПИТАН',
+    fullName: 'Флинт «Капитан» Харроу',
+    style: 'Мушкет и бортовой залп',
+    tagline: 'Свистать всех к экранам!',
+    bio: 'Капитан флагмана PRIME TIME — пиратского корабля, который продюсеры собрали прямо в студии. Флинт стреляет из старого кремнёвого мушкета: заряжает без спешки, зато каждый выстрел слышно в последнем ряду. А когда эфиру нужно шоу, он командует бортовой залп — и на палубе на мгновение появляется настоящая пушка.',
+    strengths: ['Тяжёлые одиночные выстрелы', 'Сухой порох после паузы', 'BROADSIDE — два выстрела подряд'],
+    weaknesses: ['Долгая перезарядка', 'Средняя скорость', 'Залп видно заранее'],
+    stats: {
+      maxHp: 15200,
+      moveSpeed: 4.2,
+      armor: 0,
+      attack: {
+        weapon: 'musket',
+        interval: 1.1,
+        damage: 150,
+        projectiles: 1,
+        spread: 0,
+        inaccuracy: 0.03,
+        speed: 24,
+        range: 9.0,
+        radius: 0.23,
+        homing: 0,
+        falloff: 1,
+      },
+      preferredRange: 5.0,
+      evasion: 0.65,
+    },
+    bars: { health: 4, damage: 4, speed: 3, range: 3, control: 3 },
+    passive: 'primed_powder',
+    signature: 'broadside',
+    look: 'flint',
+    defaultDeck: ['dash', 'shield', 'overdrive', 'broadside'],
+    startFans: 2500,
+    // the curve of src/config/careerPrices.ts: 1700 × 3.2 (level 5) = 5450 career dollars — the dearest price that keeps
+    // every player profile of the economy model within the owner's 220 fights to «everything» (1750 → the most active
+    // player at exactly 220, 1800 → 221; scripts/economy-check.ts, docs/BETA_2_8_DEVELOPMENT_REPORT.md)
+    contract: { cost: 1700, level: 5 },
+    dashStyle: 'vault',
+    victoryStyle: 'buccaneer',
+    idleStyle: 'buccaneer',
+    theme: { main: '#8a1f2e', accent: '#e8b04a', dark: '#0e1424' },
+  },
 };
 
 /** Alpha 1.7: LUCIEN joins the end of the roster (1.9.7: then CRAX) (a seasonal star: shown once owned or while his event runs). */
 // Alpha 1.9.8: ACE joins the contract stars right after RINA (the seasonal stars stay at the end)
-export const FIGHTER_ORDER: FighterId[] = ['ray', 'bruno', 'nika', 'vega', 'kai', 'rina', 'ace', 'lucien', 'crax'];
+// Beta 2.8: FLINT right after ACE (the last contract star; the seasonal stars stay at the end)
+export const FIGHTER_ORDER: FighterId[] = ['ray', 'bruno', 'nika', 'vega', 'kai', 'rina', 'ace', 'flint', 'lucien', 'crax'];
 
 export const RIVALS: Record<RivalId, RivalDef> = {
   dex: {

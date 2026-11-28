@@ -104,6 +104,17 @@ export const CARD_ICONS: Record<CardId, string> = {
      <path d="M12 40 L8 54 L16 54 L19 44" fill="#fff" ${STROKE}/>
      <path d="M54 32 l2.4 5.6 6 .6 -4.6 4 1.4 5.8 -5.2 -3.1 -5.2 3.1 1.4 -5.8 -4.6 -4 6 -.6 Z" fill="#ffd36a" ${STROKE}/>`,
   ),
+  // Beta 2.8 — BROADSIDE: a deck cannon on its carriage firing (a ball and a puff of smoke), a musket flash above
+  broadside: S(
+    `<circle cx="47" cy="12" r="6" fill="#ffd36a" ${STROKE}/>
+     <path d="M41 12 h-10 M44 6 l-6 -4 M44 18 l-6 4" stroke="#ffd36a" stroke-width="3" stroke-linecap="round"/>
+     <path d="M8 34 L40 24 L44 34 L12 44 Z" fill="#fff" ${STROKE}/>
+     <rect x="38" y="22" width="7" height="14" rx="2" transform="rotate(-18 41 29)" fill="#e8b04a" stroke="rgba(0,0,0,0.35)" stroke-width="2.5"/>
+     <path d="M10 46 L36 40 L40 52 L14 56 Z" fill="#a85a2a" ${STROKE}/>
+     <circle cx="18" cy="54" r="5" fill="#e8b04a" stroke="rgba(0,0,0,0.35)" stroke-width="2.5"/>
+     <circle cx="34" cy="50" r="5" fill="#e8b04a" stroke="rgba(0,0,0,0.35)" stroke-width="2.5"/>
+     <circle cx="56" cy="30" r="5" fill="#fff" opacity=".85"/><circle cx="60" cy="40" r="3.5" fill="#fff" opacity=".6"/>`,
+  ),
   // Alpha 1.9.8 — SHOWTIME: a director's raised hand and a LIVE lamp, speed lines
   showtime: S(
     `<circle cx="44" cy="16" r="9" fill="#ff4a5c" stroke="rgba(0,0,0,0.35)" stroke-width="3"/>
@@ -293,6 +304,14 @@ export const PASSIVE_ICONS: Record<PassiveId, string> = {
   star_turn: S(
     `<circle cx="12" cy="50" r="5" fill="#fff"/><circle cx="26" cy="50" r="5" fill="#fff"/><circle cx="40" cy="50" r="5" fill="#fff"/>
      <path d="M40 6 l4.6 10.4 11.4 1.1 -8.6 7.6 2.5 11.1 -9.9 -5.8 -9.9 5.8 2.5 -11.1 -8.6 -7.6 11.4 -1.1 Z" fill="#ffd36a" ${STROKE}/>`,
+  ),
+  // Beta 2.8: PRIMED POWDER — a powder horn and a double charge (two sparks)
+  primed_powder: S(
+    `<path d="M10 20 C24 18 42 26 50 44 L42 50 C34 36 22 30 8 30 Z" fill="#fff" ${STROKE}/>
+     <path d="M50 44 L56 52 L46 56 L42 50 Z" fill="#e8b04a" ${STROKE}/>
+     <path d="M16 20 C18 26 18 28 16 30" stroke="#e8b04a" stroke-width="3" fill="none"/>
+     <path d="M50 8 l2.5 6 6 .5 -4.6 4 1.5 6 -5.4 -3.3 -5.4 3.3 1.5 -6 -4.6 -4 6 -.5 Z" fill="#ffd36a" ${STROKE}/>
+     <path d="M32 6 l1.6 3.8 3.9 .4 -3 2.6 .9 3.9 -3.4 -2.1 -3.4 2.1 .9 -3.9 -3 -2.6 3.9 -.4 Z" fill="#ffd36a" ${STROKE}/>`,
   ),
   // Alpha 1.5: RIPOSTE — an arrow turning back on itself
   riposte: S(

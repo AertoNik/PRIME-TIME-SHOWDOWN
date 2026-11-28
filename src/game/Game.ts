@@ -13,6 +13,7 @@ import { AudioSystem } from '../audio/AudioSystem';
 import { leagueConfig, stateHash, type LeagueInput } from '../league/replay';
 import { snapshotOf, type LeagueMatch } from '../net/LeagueApi';
 import { Match, type MatchMods } from '../combat/Match';
+import { LEAGUE } from '../config/league.config';
 import type { CardFailReason, MatchEvent } from '../combat/types';
 import { Rng } from '../core/math';
 import { arenaAvailable, resolveArena, validArenaPref } from '../meta/ArenaSelection';
@@ -115,7 +116,7 @@ function devEventOverrides(): { settings: EventSettings; clock?: () => number } 
 const bootT = performance.now();
 
 // (1.9.8: ACE is a permanent roster star — drawn at boot with the others; the seasonal CRAX is drawn on first use)
-const ALL_LOOKS = ['ray', 'bruno', 'nika', 'vega', 'kai', 'rina', 'ace', 'lucien', 'dex', 'tank', 'zoe', 'crash', 'vale', 'bot'];
+const ALL_LOOKS = ['ray', 'bruno', 'nika', 'vega', 'kai', 'rina', 'ace', 'flint', 'lucien', 'dex', 'tank', 'zoe', 'crash', 'vale', 'bot'];
 
 /** Next frame, with a timer fallback in case rAF is throttled or paused. */
 const nextFrame = () =>
@@ -316,6 +317,7 @@ export class Game {
     this.showcase = new Showcase(this.models);
     this.renderer.scene.add(this.showcase.group);
     this.battleView = new BattleView(this.renderer, this.arena, this.vfx, this.cam, this.models, this.timeFx);
+    this.battleView.onSalute = () => this.audio.shoot('musket', false, false);
     this.themes = new ThemeManager({ renderer: this.renderer, arena: this.arena, battleView: this.battleView, audio: this.audio, uiRoot: this.ui.root });
     this.themes.apply(this.events.themeId);
     this.themes.setMotion(this.cam.intensity);
@@ -945,6 +947,10 @@ export class Game {
     const stage = this.stageFor(mode, seed);
     const switched = this.arena.setStage(stage);
     this.setChampionStage(mode.kind === 'boss');
+    // Beta 2.8 — FIGHTER PROGRESSION: the fighter's level (the server's, PRIME ID) adds its HP and damage share in PvE —
+    // the career and its modes (not the first-broadcast tutorial); league and LIVE fights never come through here
+    const lv = mode.kind === 'tutorial' ? 0 : this.league.levelOf(fighter);
+    const mods: MatchMods | undefined = lv > 0 ? { ...spec.mods, playerHpMult: (spec.mods?.playerHpMult ?? 1) * (1 + lv * LEAGUE.upgrades.hpPerLevel), playerDmgMult: (spec.mods?.playerDmgMult ?? 1) * (1 + lv * LEAGUE.upgrades.dmgPerLevel) } : spec.mods;
     const match = new Match({
       fighter,
       deck: spec.deck,
@@ -952,7 +958,7 @@ export class Game {
       difficulty,
       seed,
       fans: s.fighters[fighter].fans,
-      mods: spec.mods,
+      mods,
       boss: spec.boss,
       arena: stage,
     });
@@ -1736,9 +1742,10 @@ export class Game {
         // pedestal like a studio lamp — still no new sounds)
         if (c && (e.what !== 'hit' || e.heavy))
           a.prop(
-            c.kind === 'pumpkin' ? 'pumpkin' : c.kind === 'newsdesk' ? 'crate' : c.kind === 'techpanel' || c.kind === 'rack' ? 'neonSign' : c.kind === 'pedestal' ? 'spotlight' : 'gravestone',
+            // (Beta 2.8 PIRATE BROADCAST: barrels, crates, the capstan and the chest are wood like the backlot's crates)
+            c.kind === 'pumpkin' ? 'pumpkin' : c.kind === 'newsdesk' || c.kind === 'barrels' || c.kind === 'crates' || c.kind === 'capstan' || c.kind === 'chest' ? 'crate' : c.kind === 'techpanel' || c.kind === 'rack' ? 'neonSign' : c.kind === 'pedestal' ? 'spotlight' : 'gravestone',
             e.what === 'break',
-            e.heavy || c.kind === 'column' || c.kind === 'rack',
+            e.heavy || c.kind === 'column' || c.kind === 'rack' || c.kind === 'capstan',
           );
         break;
       }
@@ -1864,6 +1871,11 @@ export class Game {
       // Alpha 1.7 — LUCIEN: the cane's swish, the swarm lunge, the bite
       case 'strike':
         a.caneSwish(e.variant);
+        break;
+      // Beta 2.8 — FLINT's BROADSIDE: the cannon appears, fires, or is called off (the backflip has its own whoosh)
+      case 'broadside':
+        if (e.what === 'flip') a.card('dash');
+        else a.broadside(e.what);
         break;
       case 'bite':
         if (e.what === 'rush') a.batRush();

@@ -10,6 +10,7 @@ import { HauntedStage } from './stages/HauntedStage';
 import { HolidayStage } from './stages/HolidayStage';
 import { NewsroomStage } from './stages/NewsroomStage';
 import { OriginalStage } from './stages/OriginalStage';
+import { PirateStage } from './stages/PirateStage';
 import { batchStatic, buildFarMirror, type Stage, type StageShared } from './stages/StageKit';
 import { canvasTexture, makeCanvas } from './textures';
 import type { VFX } from './VFX';
@@ -82,6 +83,7 @@ const STAGE_TYPES: Record<ArenaId, new (sh: StageShared) => Stage> = {
   graveyard: GraveyardStage,
   holiday: HolidayStage,
   newsroom: NewsroomStage,
+  pirate: PirateStage,
 };
 
 const _a = new Color();

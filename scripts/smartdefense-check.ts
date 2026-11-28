@@ -11,7 +11,7 @@ import { LEAGUE, LEAGUE_FIGHTERS, TACTICS, TACTIC_AFFINITY, TACTIC_ORDER } from 
 // Beta 2.6.1: the server builds with league_rules.cardKind = LEAGUE_DECK_KIND (CARD_KIND + ACE's MAIN EVENT)
 import { LEAGUE_DECK_KIND as CARD_KIND } from '../src/config/leagueDeck';
 import { COMBOS, UNIVERSAL_CARDS, NEW_CARDS } from '../src/config/cards';
-import { FIGHTERS } from '../src/config/fighters';
+import { FIGHTERS, FIGHTER_ORDER } from '../src/config/fighters';
 import type { CardId, FighterId } from '../src/config/types';
 import { defaultSave } from '../src/meta/SaveSystem';
 import { canonicalJSON } from '../src/net/cloudSave';
@@ -86,7 +86,7 @@ function builderChecks(): void {
   const keys = new Set(lines.map((l) => l.map((x) => `${x.fighter}:${x.tactic}:${x.deck.join('+')}`).join('|')));
   check(`line-ups differ between players: ${keys.size} different of ${lines.length}`, keys.size >= lines.length * 0.95);
   const fighters = new Set(lines.flatMap((l) => l.map((x) => x.fighter)));
-  check(`with 9 fighters every one of them is picked for someone (${fighters.size} of 9)`, fighters.size === 9);
+  check(`with ${FIGHTER_ORDER.length} fighters every one of them is picked for someone (${fighters.size} of ${FIGHTER_ORDER.length}; Beta 2.8: + FLINT)`, fighters.size === FIGHTER_ORDER.length && FIGHTER_ORDER.length === 10);
 
   section('Колоды');
   const allBought = NEW_CARDS.slice() as string[];

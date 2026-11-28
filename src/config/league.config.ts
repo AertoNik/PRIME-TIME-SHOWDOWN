@@ -129,7 +129,7 @@ export const TACTIC_ORDER: TacticId[] = ['balance', 'assault', 'fortress', 'coun
  * Beta 2.6 — SMART DEFENSE (src/league/autoDefense.ts): the tactics that suit each fighter's own style, preferred when a
  * new participant's defence is built for them (all tactics of a line-up still differ; a fighter whose choices are taken
  * gets another). From the fighters' styles: Ray mobility, Bruno power and survival, Nika control, Vega precision and
- * timing, Kai angles and ricochets, Rina feints and counters, ACE duel precision, Lucien cane duel, CRAX the wind-up rifle.
+ * timing, Kai angles and ricochets, Rina feints and counters, ACE duel precision, Lucien cane duel, CRAX the wind-up rifle, FLINT the heavy musket.
  */
 export const TACTIC_AFFINITY: Record<FighterId, TacticId[]> = {
   ray: ['balance', 'counter', 'adapt'],
@@ -141,6 +141,8 @@ export const TACTIC_AFFINITY: Record<FighterId, TacticId[]> = {
   ace: ['adapt', 'counter', 'assault'],
   lucien: ['assault', 'counter', 'adapt'],
   crax: ['assault', 'fortress', 'combo'],
+  // Beta 2.8 — FLINT: heavy musket rounds and a sturdy captain — he holds the deck, then answers with a broadside
+  flint: ['fortress', 'assault', 'counter'],
 };
 
 /** PRIME ADAPT: the weights for the moment (only what both sides can see: HP and the clock). */
@@ -274,7 +276,7 @@ export const LEAGUE = {
     startsPerHour: 40,
   },
   /** Permanent sets the server picks from (seasonal sets stay out). Alpha 1.9.8: + NEON NEWSROOM (a permanent set). */
-  arenas: ['original', 'casino', 'backlot', 'graveyard', 'newsroom'],
+  arenas: ['original', 'casino', 'backlot', 'graveyard', 'newsroom', 'pirate'],
   /** League fights are of the standard length. */
   fans: FIGHT_FANS,
   /** PRIME TOKENS (PRIME_LEAGUE_TOKENS=on). Never roubles, never PRIME SHOP. */
@@ -337,8 +339,35 @@ export const LEAGUE = {
     { item: 'dash_league_arc', tokens: 1300 },
     { item: 'frame_league_arena', tokens: 2600 },
   ] as { item: CosmeticId; tokens: number }[],
-  /** Fighter levels for PRIME TOKENS (PRIME_LEAGUE_UPGRADES=on; off = every fighter fights at level 0). */
-  upgrades: { maxLevel: 10, hpPerLevel: 0.006, dmgPerLevel: 0.006, costBase: 20, maxGap: 3, capByRank: [2, 3, 4, 5, 6, 8, 10, 10] },
+  /**
+   * Beta 2.8 — FIGHTER PROGRESSION: fighter levels bought with PRIME TOKENS (PRIME_LEAGUE_UPGRADES=on). Shown 1–11, stored
+   * 0–10 (`maxLevel`; every fighter starts at 1 = stored 0). A level gives `hpPerLevel` HP and `dmgPerLevel` damage (+4 %
+   * each at level 11) — ONLY in PvE (the career and its modes): PRIME LEAGUE and LIVE DUELS always fight at ×1. Sized by
+   * headless fights of the whole roster: level 11 may close at most half of the gap between «Чемпион» and «Профи» (63.5 %
+   * → 99.3 % wins at level 1; 0.4 % a level gives 80.5 % at «Чемпион», 0.5 % 84.3 %, the old 0.6 % 86 %).
+   * `cost[l]`: the tokens for stored level l → l + 1, a progressive table — round to 5 of 25 × 1.32^l (the last level ≈
+   * 12× the first). scripts/economy-check.ts holds it to the season incomes of the economy model (42 days: newbie 174,
+   * regular 890, active 2 856, most active 5 978): the first level within a newbie's first week, a fighter to level 7
+   * in ≤ half a regular player's season, to 11 in ≈ 40 % of an active player's season, the whole roster to 11 in about
+   * two seasons of the most active (docs/BETA_2_8_DEVELOPMENT_REPORT.md).
+   * `capSteps`: the highest STORED level by the best PRIME LEAGUE step ever reached (steps 1–22: the 8 ranks × divisions
+   * III / II / I, LEGEND the 22nd) — every three steps two more levels: steps 3 / 6 / 9 / 12 / 15 → shown 3 / 5 / 7 / 9 / 11.
+   * The ranks and their conditions are those of the league (RANKS); nothing about them changes for this.
+   */
+  upgrades: {
+    maxLevel: 10,
+    hpPerLevel: 0.004,
+    dmgPerLevel: 0.004,
+    cost: [25, 35, 45, 55, 75, 100, 130, 175, 230, 305],
+    capSteps: [
+      [15, 10],
+      [12, 8],
+      [9, 6],
+      [6, 4],
+      [3, 2],
+      [1, 0],
+    ] as [number, number][],
+  },
   rush: { length: 5, lives: 2, rpFactor: 0 },
   squad: { size: 3, toWin: 2, rpFactor: 1.2 },
   /** Defense Studio. */

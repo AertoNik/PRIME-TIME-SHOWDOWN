@@ -21,6 +21,8 @@ import {
   ExtrudeGeometry,
   SphereGeometry,
   TorusGeometry,
+  TubeGeometry,
+  CatmullRomCurve3,
   Vector2,
   Vector3,
   type Material,
@@ -548,6 +550,108 @@ function torsoRing(d: Dims, y: number, off: number, tube: number): BufferGeometr
   return g;
 }
 
+/**
+ * Beta 2.8 — a closed tube along a path of four-point cross-sections ([p0, p1, p2, p3] in order round the section):
+ * FLINT's tricorn brim and his baldric. Each side of the section has its own vertices (crisp edges, smooth along the
+ * path); `loop` joins the last section to the first, else both ends are capped. Faces point away from the section's
+ * centre whatever order the points come in.
+ */
+function sectionTube(secs: V3[][], loop: boolean): BufferGeometry {
+  const n = secs.length;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const cen = (i: number): V3 => {
+    const q = secs[i];
+    return [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4, (q[0][2] + q[1][2] + q[2][2] + q[3][2]) / 4];
+  };
+  const tri = (a: number, b: number, c: number, out: V3) => {
+    const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
+    const ux = pos[b * 3] - ax, uy = pos[b * 3 + 1] - ay, uz = pos[b * 3 + 2] - az;
+    const vx = pos[c * 3] - ax, vy = pos[c * 3 + 1] - ay, vz = pos[c * 3 + 2] - az;
+    out[0] = uy * vz - uz * vy;
+    out[1] = uz * vx - ux * vz;
+    out[2] = ux * vy - uy * vx;
+  };
+  const nrm: V3 = [0, 0, 0];
+  const segs = loop ? n : n - 1;
+  for (let side = 0; side < 4; side++) {
+    const base = pos.length / 3;
+    for (let i = 0; i < n; i++) pos.push(...secs[i][side], ...secs[i][(side + 1) % 4]);
+    // which way round: compare the first face's normal with the way out of the section
+    tri(base, base + 1, base + 3, nrm);
+    const c0 = cen(0);
+    const mx = (secs[0][side][0] + secs[0][(side + 1) % 4][0]) / 2 - c0[0];
+    const my = (secs[0][side][1] + secs[0][(side + 1) % 4][1]) / 2 - c0[1];
+    const mz = (secs[0][side][2] + secs[0][(side + 1) % 4][2]) / 2 - c0[2];
+    const flip = nrm[0] * mx + nrm[1] * my + nrm[2] * mz < 0;
+    for (let i = 0; i < segs; i++) {
+      const j = (i + 1) % n;
+      const a = base + i * 2;
+      const b = a + 1;
+      const c = base + j * 2 + 1;
+      const e = base + j * 2;
+      if (flip) idx.push(a, c, b, a, e, c);
+      else idx.push(a, b, c, a, c, e);
+    }
+  }
+  if (!loop) {
+    for (const i of [0, n - 1]) {
+      const base = pos.length / 3;
+      for (const q of secs[i]) pos.push(...q);
+      tri(base, base + 1, base + 2, nrm);
+      const o = i === 0 ? cen(0) : cen(n - 1);
+      const k = i === 0 ? cen(1) : cen(n - 2);
+      const out = nrm[0] * (o[0] - k[0]) + nrm[1] * (o[1] - k[1]) + nrm[2] * (o[2] - k[2]);
+      if (out < 0) idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+      else idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Beta 2.8 — FLINT's TRICORN brim: a band round the crown (inner radius `rIn`) cocked up on three sides — at the three
+ * corners (one at the front, +Z) it reaches out to `rOut` almost flat, between them it is turned up into a wall `up`
+ * high. Returns the brim (felt, `thick` thick) and the line of its outer edge (for the gold braid).
+ */
+export const TRICORN = { rIn: 0.97, rOut: 1.62, up: 0.6, corner: 1.7, thick: 0.014, y: 0.5, tilt: -0.07 };
+function tricornBrim(R: number, seg = 96): { brim: BufferGeometry; edge: V3[] } {
+  const T = TRICORN;
+  const secs: V3[][] = [];
+  const edge: V3[] = [];
+  const rIn = R * T.rIn;
+  for (let i = 0; i < seg; i++) {
+    const th = (i / seg) * Math.PI * 2;
+    const k = Math.pow((Math.cos(3 * th) + 1) / 2, T.corner);
+    const ro = rIn + R * (T.rOut - T.rIn) * (0.16 + 0.84 * k);
+    const ho = R * T.up * (1 - k) + R * 0.04;
+    const sx = Math.sin(th);
+    const sz = Math.cos(th);
+    const inner: V3 = [rIn * sx, 0, rIn * sz];
+    const outer: V3 = [ro * sx, ho, ro * sz];
+    // the brim's own normal: across the band (inner → outer) × along it
+    const ax = outer[0] - inner[0];
+    const ay = outer[1] - inner[1];
+    const az = outer[2] - inner[2];
+    const tx = Math.cos(th);
+    const tz = -Math.sin(th);
+    let nx = ay * tz;
+    let ny = az * tx - ax * tz;
+    let nz = -ay * tx;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx = (nx / nl) * T.thick;
+    ny = (ny / nl) * T.thick;
+    nz = (nz / nl) * T.thick;
+    secs.push([inner, outer, [outer[0] - nx, outer[1] - ny, outer[2] - nz], [inner[0] - nx, inner[1] - ny, inner[2] - nz]]);
+    edge.push([outer[0] - nx * 0.5, outer[1] - ny * 0.5, outer[2] - nz * 0.5]);
+  }
+  return { brim: sectionTube(secs, true), edge };
+}
+
 // ------------------------------------------------------------ geometry set
 export type BoneName =
   | 'pelvis'
@@ -778,6 +882,61 @@ export function getRigGeometry(lookId: string): RigGeometry {
         P.add(rbox(0.13, 0.17, 0.03, 0.012), tm, { p: [ss * 0.075, -0.06, -d.pelvisD * 0.5 - 0.012], r: [0.08, 0, ss * 0.04] });
       }
     }
+    if (look.top.style === 'pirate') {
+      // Beta 2.8 (FLINT): the frock coat's long skirts — the fronts swing open over the hips (navy facings, gold edge),
+      // side panels to the thigh, and the back skirts on the tail bone (they trail and flare like Lucien's tails)
+      const tm = look.top.main;
+      for (const ss of [1, -1]) {
+        const fr: V3 = [-0.1, ss * 0.32, ss * 0.12];
+        P.add(rbox(0.16, 0.36, 0.03, 0.014), tm, { p: [ss * 0.17, -0.15, d.pelvisD * 0.44], r: fr });
+        P.add(rbox(0.045, 0.35, 0.034, 0.012), look.top.trim, { p: [ss * 0.105, -0.15, d.pelvisD * 0.47], r: fr });
+        P.add(rbox(0.012, 0.35, 0.036, 0.005), look.top.accent, { p: [ss * 0.084, -0.15, d.pelvisD * 0.48], r: fr });
+        P.add(rbox(0.035, 0.4, 0.26, 0.014), tm, { p: [ss * (d.pelvisW * 0.53), -0.17, -0.04], r: [0.1, 0, ss * 0.1] });
+        P.add(rbox(0.037, 0.03, 0.26, 0.01), look.top.accent, { p: [ss * (d.pelvisW * 0.53 + 0.035 * 0.0), -0.36, -0.06], r: [0.1, 0, ss * 0.1] });
+      }
+      const TL = B.t('tail');
+      for (const ss of [1, -1]) {
+        const rot: V3 = [0, ss * 0.06, ss * 0.05];
+        TL.add(rbox(0.19, 0.5, 0.032, 0.014), tm, { p: [ss * 0.1, -0.25, -0.012], r: rot });
+        TL.add(rbox(0.16, 0.46, 0.012, 0.006), look.top.trim, { p: [ss * 0.1, -0.25, 0.01], r: rot });
+        TL.add(rbox(0.195, 0.03, 0.036, 0.01), look.top.accent, { p: [ss * 0.1, -0.49, -0.012], r: rot });
+        // two gold buttons at the top of the vent
+        TL.add(sph(0.018, 8, 6), look.top.accent, { p: [ss * 0.03, -0.03, -0.03] });
+      }
+    }
+    if (look.accessories.includes('cutlass')) {
+      // Beta 2.8 (FLINT): a cutlass in its scabbard on the left hip, hanging back — brown leather with a brass locket and
+      // chape, the brass knuckle-bow of the hilt forward at the hip (decoration only: he fights with the musket)
+      const brass = look.top.accent;
+      const leather = 0x2a1a10;
+      const at: V3 = [d.pelvisW * 0.55, -0.02, 0.05];
+      const tilt: V3 = [0.62, 0, 0.12];
+      const sc = rbox(0.05, 0.62, 0.085, 0.022);
+      sc.translate(0, -0.31, 0);
+      P.add(sc, leather, { p: at, r: tilt }, 1, MAT.cloth);
+      const loc = rbox(0.052, 0.07, 0.082, 0.015);
+      loc.translate(0, -0.04, 0);
+      P.add(loc, brass, { p: at, r: tilt }, 1, MAT.metal);
+      const chape = rbox(0.05, 0.07, 0.08, 0.02);
+      chape.translate(0, -0.6, 0);
+      P.add(chape, brass, { p: at, r: tilt }, 1, MAT.metal);
+      // the hilt: grip, a round pommel and the knuckle bow, up and forward from the locket
+      const grip = cyl(0.02, 0.022, 0.12, 10);
+      grip.translate(0, 0.06, 0);
+      P.add(grip, 0x1a110b, { p: at, r: tilt }, 1, MAT.cloth);
+      const pom = sph(0.03, 10, 8);
+      pom.translate(0, 0.13, 0);
+      P.add(pom, brass, { p: at, r: tilt }, 1, MAT.metal);
+      const bow = tor(0.07, 0.009, Math.PI, 14);
+      bow.rotateY(Math.PI / 2);
+      bow.rotateX(-Math.PI / 2);
+      bow.translate(0, 0.065, 0.0);
+      P.add(bow, brass, { p: at, r: [tilt[0], tilt[1], tilt[2]], s: [1, 1, 0.75] }, 1, MAT.metal);
+      const guard = rbox(0.05, 0.016, 0.13, 0.006);
+      P.add(guard, brass, { p: at, r: tilt }, 1, MAT.metal);
+      // the frog: a leather strap from the belt to the locket
+      P.add(rbox(0.05, 0.1, 0.02, 0.008), leather, { p: [at[0] - 0.012, 0.06, at[2] - 0.03], r: [0, 0, 0.1] }, 1, MAT.gloss);
+    }
   }
 
   // ----------------------------------------------------------------- legs
@@ -810,6 +969,15 @@ export function getRigGeometry(lookId: string): RigGeometry {
       S.add(cuff, shade(sm, 1.5), { p: [0, -d.shin * 0.2, 0] });
       S.add(rbox(sr * 2.5, 0.03, sr * 2.5, 0.01), shade(sm, 0.7), { p: [0, -d.shin * 0.46, 0] });
       S.add(rbox(0.03, 0.04, 0.02, 0.006), look.shoes.accent, { p: [s * sr * 1.2, -d.shin * 0.46, 0.02] });
+      if (look.top.style === 'pirate') {
+        // Beta 2.8 (FLINT): bucket-top boots — a wide folded cuff flaring out under the knee, a brass-buckled strap
+        S.add(new CylinderGeometry(sr * 1.5, sr * 1.16, 0.13, 18, 1, true), shade(sm, 1.25), { p: [0, -d.shin * 0.16, 0] }, 1, MAT.gloss);
+        S.add(insideOut(new CylinderGeometry(sr * 1.46, sr * 1.12, 0.128, 18, 1, true)), shade(sm, 0.8), { p: [0, -d.shin * 0.16, 0] }, 1, MAT.gloss);
+        const lip = tor(sr * 1.5, 0.014, Math.PI * 2, 20);
+        lip.rotateX(Math.PI / 2);
+        S.add(lip, shade(sm, 1.4), { p: [0, -d.shin * 0.16 + 0.065, 0] }, 1, MAT.gloss);
+        S.add(rbox(0.05, 0.05, 0.02, 0.008), look.shoes.accent, { p: [s * sr * 0.55, -d.shin * 0.46, sr * 1.0] }, 1, MAT.metal);
+      }
     } else if (style === 'cargo') {
       T.add(rbox(0.08, 0.16, 0.2, 0.03), shade(pm, 0.8), { p: [s * (tr + 0.005), -d.thigh * 0.6, 0.0] });
       T.add(rbox(0.09, 0.045, 0.21, 0.015), pa, { p: [s * (tr + 0.012), -d.thigh * 0.6 + 0.08, 0.0] });
@@ -1214,6 +1382,83 @@ export function getRigGeometry(lookId: string): RigGeometry {
         T.add(rbox(0.075, 0.042, 0.03, 0.01), top.inner, { p: [0.19, h * 0.67, zf(h * 0.67) + 0.004], r: [0, 0.32, 0.12] });
         T.add(torsoRing(d, 0.03, 0.012, 0.03), top.accent);
         TG.add(sph(0.022, 10, 8), look.glow, { p: [-0.17, h * 0.74, zf(h * 0.74) + 0.03] }, GLOW * 0.6);
+        break;
+      }
+      case 'pirate': {
+        // Beta 2.8 (FLINT): a burgundy frock coat open over a navy waistcoat — navy facings down both front edges with a gold
+        // edge and gold buttons, a linen shirt and a ruffled jabot at the throat, a standing collar; a brown leather
+        // baldric from the right shoulder across to the left hip (a brass buckle on the chest), an ochre sash under a
+        // wide belt with a big brass buckle. Every layer is a slice of the torso's own surface (nothing floats in profile).
+        const on = (phi: number, y: number, off: number): V3 => {
+          const r = torsoR(d, y) + off;
+          return [r * Math.sin(phi), y, r * Math.cos(phi) * d.depth];
+        };
+        const brass = top.accent;
+        T.add(torsoShell(d, 0, h, 0, 0, Math.PI * 2, true), top.trim);
+        const gap = 0.84;
+        T.add(torsoShell(d, 0, h * 0.97, 0.016, gap / 2, Math.PI * 2 - gap), top.main);
+        for (const ss of [1, -1]) {
+          const a0 = ss > 0 ? gap / 2 : Math.PI * 2 - gap / 2 - 0.32;
+          T.add(torsoShell(d, h * 0.04, h * 0.93, 0.025, a0, 0.32), top.trim);
+          T.add(torsoShell(d, h * 0.04, h * 0.93, 0.028, ss > 0 ? gap / 2 : Math.PI * 2 - gap / 2 - 0.035, 0.035), brass, {}, 1, MAT.metal);
+          for (let i = 0; i < 5; i++) {
+            const y = h * (0.16 + i * 0.15);
+            T.add(sph(0.02, 10, 8), brass, { p: on(ss * (gap / 2 + 0.19), y, 0.036), s: [1, 1, 0.7] }, 1, MAT.metal);
+          }
+        }
+        // the shirt in the waistcoat's V and the jabot: three linen ruffles cascading down from the throat
+        T.add(torsoShell(d, h * 0.7, h * 0.96, 0.006, -0.3, 0.6), top.inner, {}, 1, MAT.cloth);
+        for (let i = 0; i < 3; i++) {
+          const y = h * (0.9 - i * 0.075);
+          T.add(sph(0.06 - i * 0.008, 14, 10), top.inner, { p: on(0, y, 0.026 + i * 0.004), s: [1.45, 0.62, 0.62], r: [0.3, 0, 0] }, 1, MAT.cloth);
+        }
+        // waistcoat buttons
+        for (let i = 0; i < 4; i++) {
+          const y = h * (0.22 + i * 0.11);
+          T.add(sph(0.014, 8, 6), brass, { p: on(0, y, 0.008), s: [1, 1, 0.6] }, 1, MAT.metal);
+        }
+        // a standing collar, open at the front
+        const collar = tor(0.2, 0.042, Math.PI * 1.45, 22);
+        collar.rotateX(Math.PI / 2);
+        collar.rotateY(Math.PI * 1.275);
+        T.add(collar, top.main, { p: [0, h * 0.95, -0.012], s: [1, 1.5, 0.95] });
+        // the baldric: a flat strap on the coat's surface along a tilted plane (high at the right shoulder, low at the left hip)
+        {
+          const secs: V3[][] = [];
+          const N = 56;
+          const yc = h * 0.5;
+          const slope = 1.15;
+          const off = 0.03;
+          const hw = 0.032;
+          for (let k = 0; k < N; k++) {
+            const phi = (k / N) * Math.PI * 2;
+            let y = yc;
+            for (let it = 0; it < 4; it++) y = Math.min(h * 0.9, Math.max(h * 0.06, yc + slope * (torsoR(d, y) + off) * Math.sin(phi)));
+            const c = on(phi, y, off);
+            // the surface normal (an ellipse: x/r², z/(r·depth)²) and the strap's width along the tilted plane's slope
+            const nx = Math.sin(phi);
+            const nz = Math.cos(phi) / d.depth;
+            const nl = Math.hypot(nx, nz) || 1;
+            const n: V3 = [nx / nl, 0, nz / nl];
+            const wv: V3 = [0, 1, 0];
+            const th = 0.011;
+            secs.push([
+              [c[0] + wv[0] * hw + n[0] * th, c[1] + hw + n[1] * th, c[2] + n[2] * th],
+              [c[0] - wv[0] * hw + n[0] * th, c[1] - hw + n[1] * th, c[2] + n[2] * th],
+              [c[0] - wv[0] * hw, c[1] - hw, c[2]],
+              [c[0] + wv[0] * hw, c[1] + hw, c[2]],
+            ]);
+          }
+          T.add(sectionTube(secs, true), 0x4a2c18, {}, 1, MAT.gloss);
+          const by = Math.min(h * 0.9, yc + slope * (torsoR(d, h * 0.62) + off) * Math.sin(-0.32));
+          T.add(rbox(0.075, 0.085, 0.022, 0.01), brass, { p: on(-0.32, by, 0.046), r: [0, -0.3, 0] }, 1, MAT.metal);
+          T.add(rbox(0.04, 0.05, 0.026, 0.006), 0x4a2c18, { p: on(-0.32, by, 0.05), r: [0, -0.3, 0] }, 1, MAT.gloss);
+        }
+        // the ochre sash and the wide belt over it, a big brass buckle in front
+        T.add(torsoRing(d, h * 0.13, 0.026, 0.05), 0xc08a2e);
+        T.add(torsoRing(d, h * 0.1, 0.04, 0.026), 0x3a2414, {}, 1, MAT.gloss);
+        T.add(rbox(0.1, 0.08, 0.024, 0.012), brass, { p: on(0, h * 0.1, 0.064) }, 1, MAT.metal);
+        T.add(rbox(0.05, 0.035, 0.028, 0.006), 0x3a2414, { p: on(0, h * 0.1, 0.068) }, 1, MAT.gloss);
         break;
       }
       case 'tux': {
@@ -1692,6 +1937,15 @@ export function getRigGeometry(lookId: string): RigGeometry {
       F.add(band, top.trim, { p: [0, -d.foreArm * 0.74, 0] });
       FG.add(rbox(0.008, d.foreArm * 0.45, 0.01, 0.003), look.glow, { p: [s * ar * 1.12, -d.foreArm * 0.45, 0] }, GLOW * 0.5);
     }
+    if (top.style === 'pirate') {
+      // Beta 2.8 (FLINT): wide turned-back navy cuffs edged in gold with three gold buttons, the linen shirt's ruffle at the wrist
+      F.add(cyl(ar * 1.42, ar * 1.26, 0.13, 18), top.trim, { p: [0, -d.foreArm * 0.72, 0] });
+      const edge = tor(ar * 1.42, 0.011, Math.PI * 2, 18);
+      edge.rotateX(Math.PI / 2);
+      F.add(edge, top.accent, { p: [0, -d.foreArm * 0.72 + 0.065, 0] }, 1, MAT.metal);
+      for (let i = 0; i < 3; i++) F.add(sph(0.014, 8, 6), top.accent, { p: [s * ar * 1.4, -d.foreArm * (0.62 + i * 0.08), 0] }, 1, MAT.metal);
+      F.add(cyl(ar * 1.22, ar * 1.3, 0.05, 16), top.inner, { p: [0, -d.foreArm * 0.93, 0] });
+    }
     if (!bare && !rolled) {
       const cuff = tor(ar * 1.1, 0.035);
       cuff.rotateX(Math.PI / 2);
@@ -2022,6 +2276,57 @@ export function getRigGeometry(lookId: string): RigGeometry {
         }
         break;
       }
+      case 'tricorn': {
+        // Beta 2.8 (FLINT): long dark hair under a black felt TRICORN — the brim cocked up on three sides with one point
+        // forward, edged in gold braid, a gold PRIME-star cockade on the left; two thin braids with gold beads at the
+        // temples, the hair falling to the collar and tied at the nape in a short queue with a burgundy ribbon
+        const hat = look.hat ?? { main: 0x16120f, trim: 0xe0b04a };
+        const T = TRICORN;
+        H.add(new SphereGeometry(R * 1.03, 24, 12, 0, Math.PI * 2, 0, 1.2), hc, { p: [0, cy + 0.0, -0.02] });
+        // hair down to the collar at the back: a shell on the head's own curve (as the swept style), a soft fall at the nape
+        H.add(new SphereGeometry(R * 1.035, 26, 12, Math.PI * 0.94, Math.PI * 1.12, 0.35, 1.95), hc, { p: [0, cy, -0.01] });
+        H.add(sph(0.2, 14, 10), hc, { p: [0, cy - R * 0.55, -R * 0.74], s: [1.35, 0.85, 0.62] });
+        // the queue and its ribbon
+        H.add(cap(0.05, 0.12, 10), hc, { p: [0, cy - R * 0.72, -R * 0.86], r: [0.35, 0, 0] });
+        H.add(tor(0.05, 0.016, Math.PI * 2, 12), look.top.main, { p: [0, cy - R * 0.6, -R * 0.82], r: [Math.PI / 2 + 0.35, 0, 0] });
+        for (const s of [1, -1]) H.add(rbox(0.05, 0.016, 0.03, 0.008), look.top.main, { p: [s * 0.04, cy - R * 0.6, -R * 0.86], r: [0, 0, s * 0.7] });
+        // two braids at the temples, in front of the ears, a gold bead at each end
+        for (const s of [1, -1]) {
+          for (let i = 0; i < 5; i++) {
+            const y = cy - R * (0.14 + i * 0.12);
+            H.add(sph(0.02, 8, 6), i % 2 ? shade(hc, 1.35) : hc, { p: [s * R * (0.92 - i * 0.015), y, R * 0.3], s: [1, 1.3, 1] });
+          }
+          H.add(sph(0.019, 10, 8), hat.trim, { p: [s * R * 0.85, cy - R * 0.76, R * 0.3] }, 1, MAT.metal);
+        }
+        // the hat: a low crown with a rounded top, the cocked brim, the gold braid along its edge, a cockade
+        const hy = cy + R * T.y;
+        const hr: V3 = [T.tilt, 0, 0];
+        H.add(cyl(R * 0.9, R * 0.97, R * 0.46, 28), hat.main, { p: [0, hy + R * 0.23, 0], r: hr });
+        H.add(new SphereGeometry(R * 0.9, 28, 8, 0, Math.PI * 2, 0, Math.PI / 2), hat.main, { p: [0, hy + R * 0.46, 0], r: hr, s: [1, 0.32, 1] });
+        const band = tor(R * 0.965, 0.014, Math.PI * 2, 30);
+        band.rotateX(Math.PI / 2);
+        H.add(band, shade(hat.main, 1.6), { p: [0, hy + R * 0.06, 0], r: hr });
+        const { brim, edge } = tricornBrim(R);
+        H.add(brim, hat.main, { p: [0, hy, 0], r: hr });
+        const braid = new TubeGeometry(new CatmullRomCurve3(edge.map((q) => new Vector3(q[0], q[1], q[2])), true), 120, 0.011, 6, true);
+        H.add(braid, hat.trim, { p: [0, hy, 0], r: hr }, 1, MAT.metal);
+        // the cockade on the left of the front point: a dark rosette with a gold PRIME star
+        const ca = 0.62;
+        const cr = R * 1.18;
+        const cp: V3 = [Math.sin(ca) * cr, hy + R * 0.32, Math.cos(ca) * cr];
+        H.add(cyl(0.065, 0.065, 0.02, 14), 0x241a14, { p: cp, r: [Math.PI / 2 + T.tilt - 0.5, ca, 0] });
+        const star = new Shape();
+        for (let k = 0; k < 10; k++) {
+          const a = (k / 10) * Math.PI * 2;
+          const rr = k % 2 ? 0.02 : 0.046;
+          if (k === 0) star.moveTo(Math.sin(a) * rr, Math.cos(a) * rr);
+          else star.lineTo(Math.sin(a) * rr, Math.cos(a) * rr);
+        }
+        const sg = new ExtrudeGeometry(star, { depth: 0.012, bevelEnabled: false });
+        H.add(sg, hat.trim, { p: [cp[0] + Math.sin(ca) * 0.012, cp[1], cp[2] + Math.cos(ca) * 0.012], r: [-0.5 + T.tilt, ca, 0] }, 1, MAT.metal);
+        for (const s of [1, -1]) H.add(rbox(0.045, 0.12, 0.06, 0.02), hc, { p: [s * R * 0.92, cy - 0.02, 0.08] });
+        break;
+      }
       case 'swept': {
         // Alpha 1.7 (Lucien): dark hair combed straight back from a widow's peak — sleek volume on top,
         // a bordeaux sheen, a tapered nape and neat short sideburns
@@ -2228,6 +2533,17 @@ export function getRigGeometry(lookId: string): RigGeometry {
       ] as [number, number][]) {
         const x = 0.215;
         HG.add(rbox(w, 0.018, 0.016, 0.006), look.top.trim, { p: [x, cy + dy, faceZ(x, dy) + 0.012], r: [0, 0.55, -0.2] }, GLOW * 0.75);
+      }
+    }
+    if (look.accessories.includes('captainbeard')) {
+      // Beta 2.8 (FLINT): a short dark beard along the jaw and over the chin, the mouth left clear, and a moustache whose
+      // ends drop to the corners of the mouth (over the painted stubble of the cheeks)
+      const bc = look.hair.color2;
+      H.add(new SphereGeometry(R * 1.035, 24, 10, 0, Math.PI, 2.24, 0.76), bc, { p: [0, cy + 0.0, 0.03], s: [1.03, 0.98, 0.97] });
+      H.add(sph(0.07, 14, 10), bc, { p: [0, cy - hy * 0.86, faceZ(0, -hy * 0.86) - 0.02], s: [1.35, 0.9, 0.75] });
+      for (const ss of [1, -1]) {
+        H.add(sph(0.05, 12, 8), bc, { p: [ss * 0.06, cy - 0.142, faceZ(ss * 0.06, -0.142) + 0.004], s: [1.35, 0.42, 0.5], r: [0, ss * 0.3, ss * 0.18] });
+        H.add(sph(0.026, 10, 8), bc, { p: [ss * 0.112, cy - 0.17, faceZ(ss * 0.112, -0.17) + 0.0], s: [0.7, 1.25, 0.6], r: [0, ss * 0.5, ss * 0.3] });
       }
     }
     if (look.accessories.includes('goatee')) {
@@ -2619,6 +2935,53 @@ export function getRigGeometry(lookId: string): RigGeometry {
     W.add(rbox(0.06, 0.13, 0.07, 0.02), wd, { p: [0, -0.04, 0.42] });
     for (const s of [1, -1]) WG.add(rbox(0.012, 0.02, 0.4, 0.006), gl, { p: [s * 0.058, 0.1, 0.18] }, GLOW);
     muzzleR = [0, 0.09, 1.08];
+  } else if (look.weapon === 'musket') {
+    // Beta 2.8 — FLINT's flintlock MUSKET (weapon space: barrel +Z, the right hand on the stock's wrist): a walnut stock
+    // with a dropped butt and a brass butt plate, a long iron barrel held by three brass bands over the fore-end, a brass
+    // lock plate with the cock, the flint, the frizzen and the pan on the right, a brass trigger guard, a ramrod under the
+    // barrel, a bead sight and a brass muzzle ring — and an ember of primed powder glowing in the pan
+    const W = B.t('weaponR');
+    const WG = B.g('weaponR');
+    const wood = MAT.cloth;
+    const brass = look.top.accent;
+    W.add(rbox(0.075, 0.165, 0.26, 0.03), wc, { p: [0, -0.005, -0.3], r: [0.14, 0, 0] }, 1, wood);
+    W.add(rbox(0.08, 0.17, 0.02, 0.008), brass, { p: [0, -0.025, -0.432], r: [0.14, 0, 0] });
+    W.add(rbox(0.056, 0.078, 0.2, 0.026), wc, { p: [0, 0.035, -0.1], r: [0.16, 0, 0] }, 1, wood);
+    W.add(rbox(0.07, 0.095, 0.27, 0.026), wc, { p: [0, 0.068, 0.11] }, 1, wood);
+    W.add(rbox(0.058, 0.05, 0.8, 0.02), wc, { p: [0, 0.064, 0.62] }, 1, wood);
+    const barrel = cyl(0.021, 0.025, 1.1, 14);
+    barrel.rotateX(Math.PI / 2);
+    W.add(barrel, wd, { p: [0, 0.103, 0.66] });
+    for (const z of [0.4, 0.7, 0.98]) {
+      const band = tor(0.036, 0.007, Math.PI * 2, 14);
+      W.add(band, brass, { p: [0, 0.085, z], s: [1, 1.3, 1] });
+    }
+    const ring = tor(0.025, 0.007, Math.PI * 2, 14);
+    W.add(ring, brass, { p: [0, 0.103, 1.205] });
+    const bore = cyl(0.013, 0.013, 0.02, 10);
+    bore.rotateX(Math.PI / 2);
+    W.add(bore, 0x050505, { p: [0, 0.103, 1.207] });
+    W.add(sph(0.01, 8, 6), brass, { p: [0, 0.128, 1.15] });
+    // the lock (on the right side, -X)
+    W.add(rbox(0.012, 0.048, 0.13, 0.006), brass, { p: [-0.037, 0.075, 0.08] });
+    W.add(rbox(0.014, 0.05, 0.022, 0.006), wd, { p: [-0.042, 0.118, 0.04], r: [-0.5, 0, 0] });
+    W.add(rbox(0.016, 0.018, 0.022, 0.004), 0x8a8f99, { p: [-0.042, 0.142, 0.055], r: [-0.5, 0, 0] });
+    W.add(rbox(0.014, 0.045, 0.016, 0.005), wd, { p: [-0.042, 0.122, 0.105], r: [0.25, 0, 0] });
+    W.add(rbox(0.022, 0.014, 0.03, 0.005), brass, { p: [-0.04, 0.1, 0.1] });
+    WG.add(sph(0.011, 8, 6), gl, { p: [-0.04, 0.11, 0.1] }, GLOW * 0.6);
+    // trigger guard and trigger
+    const guard = tor(0.035, 0.006, Math.PI, 12);
+    guard.rotateY(Math.PI / 2);
+    W.add(guard, brass, { p: [0, 0.03, -0.02], r: [Math.PI, 0, 0], s: [1, 1, 1.6] });
+    W.add(rbox(0.008, 0.03, 0.008, 0.003), wd, { p: [0, 0.015, -0.015], r: [0.3, 0, 0] });
+    // the ramrod
+    const rod = cyl(0.006, 0.006, 0.86, 8);
+    rod.rotateX(Math.PI / 2);
+    W.add(rod, shade(wc, 0.7), { p: [0, 0.034, 0.68] }, 1, wood);
+    W.add(sph(0.009, 8, 6), brass, { p: [0, 0.034, 1.11] });
+    // a thin gold inlay along both sides of the fore-end (the show's touch), faintly lit
+    for (const sx of [1, -1]) WG.add(rbox(0.004, 0.008, 0.46, 0.002), gl, { p: [sx * 0.031, 0.07, 0.56] }, GLOW * 0.35);
+    muzzleR = [0, 0.103, 1.22];
   } else if (look.weaponModel === 'clockwork') {
     // Alpha 1.9.7 — CRAX's CLOCKWORK RIFLE (the carbine class: the same grip, support hand and muzzle point): a dark-red
     // lacquered body with brass fittings, an open brass gear train on the left side, a winding crank on the right (its

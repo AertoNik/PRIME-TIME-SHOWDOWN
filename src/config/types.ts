@@ -1,6 +1,6 @@
 // Shared type vocabulary for config, simulation, rendering and UI.
 
-export type FighterId = 'ray' | 'bruno' | 'nika' | 'vega' | 'kai' | 'rina' | 'lucien' | 'crax' | 'ace';
+export type FighterId = 'ray' | 'bruno' | 'nika' | 'vega' | 'kai' | 'rina' | 'lucien' | 'crax' | 'ace' | 'flint';
 export type RivalId = 'dex' | 'tank' | 'zoe' | 'crash' | 'vale' | 'bot';
 export type CardId =
   | 'dash'
@@ -45,7 +45,9 @@ export type CardId =
   // Alpha 1.9.8 — three universal cards (bought in the career)
   | 'showtime'
   | 'magnet_pull'
-  | 'safe_cut';
+  | 'safe_cut'
+  // Beta 2.8 — PIRATE BROADCAST: FLINT's signature (a backflip, a musket shot, then a cannon broadside)
+  | 'broadside';
 export type ComboId =
   | 'counter_strike'
   | 'electro_blast'
@@ -92,14 +94,14 @@ export type ComboRole = 'attack' | 'defense' | 'position' | 'tempo' | 'counter';
 export type CardFamily = 'attack' | 'control' | 'defense' | 'show';
 /** Alpha 1.6: how the fighter's body sells a card (FighterAnimator.cast). */
 export type CastKind = 'throw' | 'shot' | 'device' | 'guard' | 'signal';
-export type WeaponType = 'twin_blasters' | 'boom_cannon' | 'tech_carbine' | 'pulse_rifle' | 'breaker' | 'ricochet' | 'stinger' | 'cane' | 'revolver';
+export type WeaponType = 'twin_blasters' | 'boom_cannon' | 'tech_carbine' | 'pulse_rifle' | 'breaker' | 'ricochet' | 'stinger' | 'cane' | 'revolver' | 'musket';
 export type Behavior = 'aggressive' | 'cautious' | 'tactical' | 'reckless';
 export type Difficulty = 'rookie' | 'pro' | 'champion';
-export type PassiveId = 'momentum' | 'iron_skin' | 'overclock' | 'deadeye' | 'crossfire' | 'riposte' | 'duelist' | 'mainspring' | 'star_turn';
-export type DashStyle = 'roll' | 'lunge' | 'blink' | 'spin' | 'slide' | 'swirl';
+export type PassiveId = 'momentum' | 'iron_skin' | 'overclock' | 'deadeye' | 'crossfire' | 'riposte' | 'duelist' | 'mainspring' | 'star_turn' | 'primed_powder';
+export type DashStyle = 'roll' | 'lunge' | 'blink' | 'spin' | 'slide' | 'swirl' | 'vault';
 /** Victory set key (render only): picks which family of victory animations a fighter performs. */
-export type VictoryStyle = 'hype' | 'flex' | 'peace' | 'precise' | 'showman' | 'graceful' | 'brawler' | 'champion' | 'nightstar' | 'clockwork' | 'headliner';
-export type IdleStyle = 'bouncy' | 'heavy' | 'sway' | 'poise' | 'showman' | 'feint' | 'brawler' | 'champion' | 'tactician' | 'duelist' | 'clockwork' | 'headliner';
+export type VictoryStyle = 'hype' | 'flex' | 'peace' | 'precise' | 'showman' | 'graceful' | 'brawler' | 'champion' | 'nightstar' | 'clockwork' | 'headliner' | 'buccaneer';
+export type IdleStyle = 'bouncy' | 'heavy' | 'sway' | 'poise' | 'showman' | 'feint' | 'brawler' | 'champion' | 'tactician' | 'duelist' | 'clockwork' | 'headliner' | 'buccaneer';
 /** 0 = player corner (blue), 1 = rival corner (red). */
 export type Side = 0 | 1;
 

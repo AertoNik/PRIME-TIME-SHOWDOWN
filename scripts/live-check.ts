@@ -53,7 +53,12 @@ function engineChecks(): void {
     let seed = 11;
     const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0), seed / 4294967296);
     const pick = <T>(l: T[]) => l[Math.floor(rnd() * l.length)];
-    const cards = Object.keys(R.cardKind);
+    // (Beta 2.8: the 2.6 engine knows neither FLINT nor BROADSIDE nor PIRATE BROADCAST — the comparison is over what it
+    // knows; the new content is checked against the saved 2.7.5 engine by npm run pirate28)
+    const NEW28 = new Set(['flint', 'broadside', 'pirate']);
+    const cards = Object.keys(R.cardKind).filter((c) => !NEW28.has(c));
+    const fighters28 = (R.fighters as string[]).filter((f) => !NEW28.has(f));
+    const arenas28 = (R.arenas as string[]).filter((x) => !NEW28.has(x));
     const deck = () => {
       const d = new Set<string>();
       while (d.size < 4) d.add(pick(cards));
@@ -62,7 +67,7 @@ function engineChecks(): void {
     let same = 0;
     const N = 300;
     for (let i = 0; i < N; i++) {
-      const snap = { seed: (rnd() * 4294967296) >>> 0, arena: pick(R.arenas), attacker: { fighter: pick(R.fighters), deck: deck() }, defender: { fighter: pick(R.fighters), deck: deck(), tactic: pick(R.tactics) }, hpMult: [1, 1], dmgMult: [1, 1] };
+      const snap = { seed: (rnd() * 4294967296) >>> 0, arena: pick(arenas28), attacker: { fighter: pick(fighters28), deck: deck() }, defender: { fighter: pick(fighters28), deck: deck(), tactic: pick(R.tactics) }, hpMult: [1, 1], dmgMult: [1, 1] };
       const inputs: [number, number][] = [];
       for (let s = 200 + Math.floor(rnd() * 100); s < 5000; s += 20 + Math.floor(rnd() * 200)) inputs.push([s, Math.floor(rnd() * 3)]);
       if (JSON.stringify(a.replayLeague(snap, inputs)) === JSON.stringify(b.replayLeague(snap, inputs))) same++;
@@ -470,6 +475,77 @@ async function serverChecks(): Promise<void> {
     const jj = sp.last ? ((await admin.collection('live_matches').getOne(sp.last.id)).inputs as LiveInput[]) : [];
     check(`the fight itself is the server's: the same result for both (${rr?.method}), the server's result = the replay of its journal (${jj.length} entries)`, !!rr && JSON.stringify(rr) === JSON.stringify(sq.last?.result) && replayLive(sp.last!.snapshot, jj).hash === rr.hash);
     check('looks only: the same journal replayed WITHOUT the look gives the same fight (hash)', !!sp.last && replayLive({ ...sp.last.snapshot, sides: sp.last.snapshot.sides.map((x) => ({ ...x, look: undefined })) as typeof sp.last.snapshot.sides }, jj).hash === rr?.hash);
+    await sp.leave();
+    await sq.dispose();
+  }
+
+  // ---------------------------------------------------------------- Beta 2.8: FLINT, BROADSIDE and PIRATE BROADCAST, two clients
+  section('2.8: FLINT и BROADSIDE в LIVE на PIRATE BROADCAST — оба клиента видят одно и то же');
+  {
+    const P = await user(['ray', 'flint']);
+    const Q = await user(['ray', 'nika']);
+    const deckP: CardId[] = ['broadside', 'dash', 'shield', 'power_shot'];
+    const sp = new LiveSession(new LiveApi(P.api), rtOf(P), timers);
+    const sq = new LiveSession(new LiveApi(Q.api), rtOf(Q), timers);
+    const rp = (await call(P, 'POST', '/api/prime/live/room', { sim: SIM_VERSION })).j.room as LiveRoom;
+    await sp.enter(rp);
+    const jq = await sq.api.join(rp.code);
+    await sq.enter(jq.room);
+    await sp.api.pick(rp.id, 'flint', deckP, null, 'pirate');
+    await sq.api.pick(rp.id, 'nika', ['dash', 'power_shot', 'shield', 'system_overload'], null, 'pirate');
+    await sp.ready(true);
+    await sq.ready(true);
+    await sleep(500);
+    const fs2 = sp.match?.side ?? 0;
+    const snapP = sp.match?.snapshot;
+    check('both players chose PIRATE BROADCAST: the match is on the deck, FLINT on his side in both clients\' snapshots', !!snapP && snapP.arena === 'pirate' && sq.match?.snapshot.arena === 'pirate' && snapP.sides[fs2].fighter === 'flint');
+    // per step on each client: FLINT's BROADSIDE stage and the cannon's barrel angle (what the cannon on screen is drawn
+    // from), and the cannon's appearance / shot events
+    const seen = new Map<LiveSession, Map<number, string>>([
+      [sp, new Map()],
+      [sq, new Map()],
+    ]);
+    const evs = new Map<LiveSession, string[]>([
+      [sp, []],
+      [sq, []],
+    ]);
+    let lastTap = 0;
+    const TAPS = [0, 3, 0, 1, 0, 2];
+    let tapI = 0;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 120000) {
+      for (const s of [sp, sq]) {
+        const d = s.driver;
+        if (!d || !s.match) continue;
+        if (d.late) d.rebuild();
+        for (let k = 0; k < 20; k++) {
+          if (d.advance(1) === 0) break;
+          const m = d.match;
+          const a = m.fighters[fs2].action as unknown as { kind: string; stage?: string; t: number; cyaw?: number };
+          if (a.kind === 'broadside') seen.get(s)!.set(m.steps, `${a.stage}:${Math.round(a.t * 1000)}:${Math.round((a.cyaw ?? 0) * 10000)}`);
+          for (const e of m.drainEvents()) if (e.type === 'broadside') evs.get(s)!.push(`${m.steps}:${e.what}:${Math.round(e.x * 1000)},${Math.round(e.z * 1000)}`);
+        }
+        if (s === sp && d.match.phase === 'fight' && Date.now() - lastTap > 400) {
+          if (s.play(TAPS[tapI % TAPS.length])) {
+            lastTap = Date.now();
+            tapI++;
+          }
+        }
+        if (d.match.phase === 'over') void s.finish();
+      }
+      if (sp.last && sq.last && sp.last.id === sq.last.id && !sp.match && !sq.match) break;
+      await sleep(16);
+    }
+    const a = seen.get(sp)!;
+    const b = seen.get(sq)!;
+    const ea = evs.get(sp)!;
+    const eb = evs.get(sq)!;
+    const agree = a.size === b.size && [...a.keys()].every((st) => a.get(st) === b.get(st));
+    const fired = ea.filter((x) => x.includes(':fire:')).length;
+    check(`FLINT played BROADSIDE in LIVE: both clients saw the same backflip and cannon at every step (${a.size} steps) and the same cannon events (${ea.length}: ${fired} shots)`, a.size >= 40 && agree && fired >= 1 && ea.join() === eb.join(), `${a.size}/${b.size} ${ea.slice(0, 4).join(' ')} | ${eb.slice(0, 4).join(' ')}`);
+    const rr = sp.last?.result;
+    const jj = sp.last ? ((await admin.collection('live_matches').getOne(sp.last.id)).inputs as LiveInput[]) : [];
+    check(`the fight is the server's: the same result for both (${rr?.method}), the server's result = the replay of its journal (${jj.length} entries)`, !!rr && JSON.stringify(rr) === JSON.stringify(sq.last?.result) && replayLive(sp.last!.snapshot, jj).hash === rr.hash);
     await sp.leave();
     await sq.dispose();
   }

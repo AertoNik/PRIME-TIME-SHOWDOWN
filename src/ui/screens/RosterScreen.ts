@@ -15,6 +15,9 @@ import { fameIcon } from '../careerArt';
 import { cardHTML, el, esc, portraitHTML, setScreenHTML } from '../dom';
 import { currencyIcon } from './EventsScreen';
 import { PASSIVE_ICONS, UI_ICONS } from '../icons';
+import { currencyArt } from '../currencyArt';
+import { DIVISIONS, LEAGUE, RANKS } from '../../config/league.config';
+import { PrimeApiError } from '../../net/PrimeApi';
 import type { Screen } from '../UI';
 
 const BAR_LABELS: [keyof (typeof FIGHTERS)['ray']['bars'], string][] = [
@@ -36,6 +39,9 @@ export class RosterScreen implements Screen {
   private wardrobe = false;
   /** The PRIME SHOP rights this screen was drawn with (entitlements.ts): a change redraws it. */
   private rights = -1;
+  /** Beta 2.8 — FIGHTER PROGRESSION: a purchase is on its way / the league profile is being asked for this visit. */
+  private upBusy = false;
+  private upAsked = false;
 
   constructor(g: Game) {
     this.g = g;
@@ -91,7 +97,22 @@ export class RosterScreen implements Screen {
     const id = (typeof params === 'string' ? params : (p?.fighter ?? this.g.save.data.selected)) as FighterId;
     this.idx = Math.max(0, this.order.indexOf(id));
     this.wardrobe = false;
+    this.upAsked = false;
     this.render(false);
+    this.askLevels();
+  }
+
+  /** Beta 2.8: the league's answer (levels, step, prices) once per visit, for a signed-in PRIME ID in the league. */
+  private askLevels(): void {
+    const g = this.g;
+    if (this.upAsked || g.league.access() !== 'ready') return;
+    this.upAsked = true;
+    void g.league
+      .refresh()
+      .catch(() => null)
+      .then(() => {
+        if (g.ui.current === 'roster') this.render();
+      });
   }
 
   private onClick(e: Event): void {
@@ -103,6 +124,15 @@ export class RosterScreen implements Screen {
       // Beta 2.0: this fighter's own dash / victory effects — set in MY COLLECTION
       g.audio.ui('click');
       g.goto('collection', { section: 'overview', fx: this.viewing });
+      return;
+    }
+    if (act === 'upgrade') {
+      this.buyLevel();
+      return;
+    }
+    if (act === 'to-league') {
+      g.audio.ui('click');
+      g.goto('league');
       return;
     }
     if (act === 'back') {
@@ -319,12 +349,121 @@ export class RosterScreen implements Screen {
           <div class="kv"><div class="v">${fp.wins}-${fp.losses}${fp.draws ? '-' + fp.draws : ''}</div><div class="k">Победы-поражения</div></div>
           <div class="kv"><div class="v">${fp.bestRating || '—'}</div><div class="k">Лучший рейтинг</div></div>
         </div>
+        ${open ? this.progressionHTML(id) : ''}
         ${open ? this.fxRow(id) : ''}
         <div class="spacer-8"></div>
         ${action}
       </div>
       ${this.wardrobe ? this.wardrobeHTML(f.name, looks) : ''}`,
       keep,
+    );
+  }
+
+  /**
+   * Beta 2.8 — FIGHTER PROGRESSION: the fighter's level 1–11 (the server's), what it gives (HP and damage, PvE only), the
+   * next level's price from the server's table and the PRIME TOKENS in hand, and «УЛУЧШИТЬ» — or why not (no PRIME ID,
+   * not in the league, the league step, the tokens, the top). Every number shown is the server's; the game computes no price.
+   */
+  private progressionHTML(id: FighterId): string {
+    const g = this.g;
+    const U = LEAGUE.upgrades;
+    const top = U.maxLevel + 1;
+    const acc = g.league.access();
+    const me = acc === 'ready' ? g.league.me : null;
+    const pr = me?.progression;
+    const lv = acc === 'ready' ? g.league.levelOf(id) : 0;
+    const shown = lv + 1;
+    const pct = (v: number) => (Math.round(v * 1000) / 10).toString().replace('.', ',');
+    const bonus = lv > 0 ? `+${pct(lv * U.hpPerLevel)} % здоровья · +${pct(lv * U.dmgPerLevel)} % урона` : 'Базовые характеристики';
+    const cap = pr ? pr.cap : -1;
+    const pips = Array.from({ length: top }, (_, i) => `<i class="${i <= lv ? 'on' : pr && i > cap ? 'lock' : ''}"></i>`).join('');
+    const coin = currencyArt('tokens', 16, 'fp-coin');
+    let line = '';
+    let btn = '';
+    if (acc === 'guest' || acc === 'off' || acc === 'unverified') {
+      line = 'Прокачка бойцов — за PRIME TOKENS из PRIME LEAGUE. Войдите в PRIME ID, чтобы открыть её.';
+    } else if (acc === 'held') {
+      line = 'Прокачка станет доступна, когда откроется доступ к PRIME LEAGUE.';
+    } else if (!me) {
+      line = 'Загружаем данные PRIME LEAGUE…';
+    } else if (!me.joined) {
+      line = 'Прокачка — за PRIME TOKENS. Вступите в PRIME LEAGUE, чтобы зарабатывать жетоны.';
+      btn = `<button class="btn ghost wide fp-btn" data-act="to-league">Открыть PRIME LEAGUE</button>`;
+    } else if (!pr || !pr.on) {
+      line = 'Прокачка бойцов за PRIME TOKENS скоро откроется.';
+    } else if (lv >= U.maxLevel) {
+      line = 'Максимальный уровень.';
+    } else {
+      const cost = pr.cost[lv];
+      if (lv >= cap) {
+        const need = pr.nextStep;
+        line = need ? `Уровень ${shown + 1} откроется на ступени лиги «${stepName(need)}» (ваша лучшая: «${stepName(pr.step)}»).` : 'Следующий уровень пока закрыт.';
+        btn = `<button class="btn wide fp-btn fp-locked disabled" aria-disabled="true">${UI_ICONS.lock.replace('<svg', '<svg width="13" height="13"')} Ступень «${need ? stepName(need) : '—'}»</button>`;
+      } else {
+        const enough = me.tokens >= cost;
+        line = `Уровень ${shown + 1}: ${cost} PRIME TOKENS · у вас ${me.tokens}`;
+        btn = `<button class="btn wide fp-btn ${enough && !this.upBusy ? '' : 'disabled'}" data-act="upgrade"${enough ? '' : ' aria-disabled="true"'}><span class="shine"></span>${this.upBusy ? 'Улучшаем…' : `Улучшить · ${cost}`} ${coin}</button>`;
+        if (!enough) line += ' — не хватает жетонов';
+      }
+    }
+    return `<div class="fprog" aria-label="Прокачка бойца">
+        <div class="fp-head"><b>УРОВЕНЬ ${shown}<small>/${top}</small></b><span>${bonus}</span></div>
+        <div class="fp-pips" aria-hidden="true">${pips}</div>
+        <div class="fp-line">${esc(line)}</div>
+        ${btn}
+        <div class="fp-note">Бонус действует в карьере и режимах против соперников. В PRIME LEAGUE и LIVE бойцы всегда равны.</div>
+      </div>`;
+  }
+
+  /** «УЛУЧШИТЬ»: confirm, then the server's purchase (its answer is taken as it is; a refusal is explained). */
+  private buyLevel(): void {
+    const g = this.g;
+    const id = this.viewing;
+    const me = g.league.me;
+    const pr = me?.progression;
+    const lv = g.league.levelOf(id);
+    if (this.upBusy || !me || !pr || !pr.on || lv >= pr.cap || lv >= LEAGUE.upgrades.maxLevel) return;
+    const cost = pr.cost[lv];
+    if (me.tokens < cost) {
+      g.audio.ui('deny');
+      g.ui.toast(`Не хватает PRIME TOKENS: нужно ${cost}, у вас ${me.tokens}`);
+      return;
+    }
+    g.confirm(
+      'Прокачка бойца',
+      `${esc(FIGHTERS[id].name)}: уровень ${lv + 2} за ${cost} PRIME TOKENS. +${(Math.round(LEAGUE.upgrades.hpPerLevel * 1000) / 10).toString().replace('.', ',')} % здоровья и урона в карьере и режимах; в PRIME LEAGUE и LIVE бойцы равны. Жетоны вернуть нельзя.`,
+      'Улучшить',
+      () => {
+        this.upBusy = true;
+        this.render();
+        void g.league
+          .upgrade(id)
+          .then((r) => {
+            g.audio.ui('level');
+            g.ui.toast(r.duplicate ? `${FIGHTERS[id].name}: уровень ${r.level + 1} уже ваш` : `${FIGHTERS[id].name} — уровень ${r.level + 1}!`, true);
+            g.showcase.cheer();
+          })
+          .catch((e: unknown) => {
+            g.audio.ui('deny');
+            const code = e instanceof PrimeApiError ? e.code : '';
+            g.ui.toast(
+              code === 'not_enough_tokens'
+                ? 'Не хватает PRIME TOKENS.'
+                : code === 'rank_locked'
+                  ? 'Этот уровень откроется на более высокой ступени лиги.'
+                  : code === 'max_level'
+                    ? 'Максимальный уровень.'
+                    : code === 'upgrades_off'
+                      ? 'Прокачка сейчас недоступна.'
+                      : 'Не удалось улучшить бойца. Попробуйте ещё раз.',
+            );
+            return g.league.refresh().catch(() => null);
+          })
+          .finally(() => {
+            this.upBusy = false;
+            if (g.ui.current === 'roster') this.render();
+          });
+      },
     );
   }
 
@@ -338,4 +477,11 @@ export class RosterScreen implements Screen {
     };
     return `<button class="fx-row" data-act="fx" aria-label="Эффекты бойца">${cell('dashFx', 'Рывок')}${cell('victoryFx', 'Победа')}<em>Настроить</em></button>`;
   }
+}
+
+/** Beta 2.8: a PRIME LEAGUE step (1–22) by the league's own ranks — «ПЕРВЫЙ ДУБЛЬ I», «ЛЕГЕНДА ЭФИРА». */
+function stepName(step: number): string {
+  const i = Math.max(0, Math.min(RANKS.length - 1, Math.floor((step - 1) / 3)));
+  const r = RANKS[i];
+  return i === RANKS.length - 1 ? r.ru : `${r.ru} ${DIVISIONS[(step - 1) % 3]}`;
 }

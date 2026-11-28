@@ -131,6 +131,7 @@ const floorMaps = new Set<CanvasTexture>();
  * point-symmetric, so every mark stays where the fight has it.
  */
 export function flipFloors(on: boolean): void {
+  flipped = on;
   for (const t of floorMaps) {
     if ((t.rotation !== 0) === on) continue;
     t.center.set(0.5, 0.5);
@@ -145,6 +146,15 @@ export function flipFloors(on: boolean): void {
 
 /** Beta 2.7: the turned copies of each set's far end (one per built set; dropped with the set). */
 const farMirrors = new Set<Group>();
+let flipped = false;
+
+/**
+ * Beta 2.8: the camera is turned (side 1 of a live duel). A set that shows or hides far-end dressing of its own after it
+ * was built (PIRATE BROADCAST's winter dressing) shows its turned copy by this.
+ */
+export function floorsFlipped(): boolean {
+  return flipped;
+}
 
 /**
  * Beta 2.7 LIVE DUELS — THE OTHER END OF THE STUDIO. Every set was dressed for the one camera of the game: its

@@ -71,6 +71,12 @@ export const COVER_TUNING = {
   techpanel: { hp: 700, radius: 0.24, half: 0.3, height: 1.56 },
   rack: { hp: 1200, radius: 0.4, half: 0, height: 1.8 },
   pedestal: { hp: 650, radius: 0.36, half: 0, height: 1.62 },
+  // Beta 2.8 — PIRATE BROADCAST (the same rules; NEON NEWSROOM's body classes in its places): two lashed barrels and a
+  // stack of cargo crates (capsules), a ship's capstan and a treasure chest on a barrel (round)
+  barrels: { hp: 950, radius: 0.32, half: 0.4, height: 1.12 },
+  crates: { hp: 700, radius: 0.26, half: 0.3, height: 1.34 },
+  capstan: { hp: 1200, radius: 0.4, half: 0, height: 1.18 },
+  chest: { hp: 650, radius: 0.36, half: 0, height: 1.36 },
   /** A knockback into cover faster than this (m/s) slams it. */
   slamSpeed: 5.5,
   /** What the slam does to the cover (the fighter only stops: no extra damage, no stun). */
@@ -389,6 +395,29 @@ export const CARD_TUNING = {
    * SHOT (600 for 4): less damage and no knockdown, the refund pays for precision (net ~2,5 energy for a hit).
    */
   main_event: { windup: 0.62, telegraph: 1.0, lockAt: 0.6, damage: 470, speed: 34, radius: 0.27, range: 11.5, knockback: 1.4, energyRefund: 1.5 },
+  /**
+   * Beta 2.8 — FLINT's BROADSIDE: a short stance (the player's `windup`; a rival's and a LIVE fighter's the longer
+   * `telegraph`), then a BACKFLIP `flipDistance` m away from the target in `flipTime` s (the barrier and cover stop it like a
+   * DASH; no i-frames). On landing one MUSKET round (`musket`: a heavy card shot, aimed like every card shot, no lead) —
+   * then a deck CANNON appears `cannonSide` m beside him, tracks the target `aim` s (at most `turn` rad/s) and fires one
+   * CANNONBALL (`cannon`: stronger, faster, wider, led `cannon.lead` of its flight — more accurate, never sure: a DASH, a
+   * SHIELD, a FALSE START, cover or a STAGE BARRIER answer it). The cannon is not an object of the fight: no body, no
+   * cover, it blocks nothing and vanishes (`linger` s after the shot, the view only). A stun, a knock-out or the end of
+   * the fight before the shot calls the cannon off. Sized by scripts/card-balance.ts (docs/BETA_2_8_DEVELOPMENT_REPORT.md).
+   */
+  broadside: {
+    windup: 0.34,
+    telegraph: 0.8,
+    lockAt: 0.6,
+    flipDistance: 1.5,
+    flipTime: 0.46,
+    musket: { damage: 210, speed: 27, radius: 0.25, range: 10.5, knockback: 0.6 },
+    cannonSide: 0.9,
+    aim: 0.5,
+    turn: 3.2,
+    cannon: { damage: 380, speed: 31, radius: 0.34, range: 12, knockback: 2.0, lead: 0.6 },
+    linger: 0.35,
+  },
 
   // ------------------------------------------------- Alpha 1.9.8 — three universal cards
   // Sized against the same economy (0,8 energy/s, POWER SHOT 600 for 4) and against what they would replace: none of
@@ -525,6 +554,11 @@ export const PASSIVE_TUNING = {
    * ×`mult`. A shot that misses, is dodged or is blocked by a shield breaks the run (precision, not volume).
    */
   star_turn: { every: 3, mult: 1.6 },
+  /**
+   * Beta 2.8 — PRIMED POWDER (FLINT): a regular musket shot fired after at least `rest` s without one (a dash, a card, a
+   * stun, out of range — or the first shot of the fight) carries a double charge of powder and deals ×`mult`.
+   */
+  primed_powder: { rest: 1.8, mult: 1.4 },
 };
 
 export const BROADCAST = {

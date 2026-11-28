@@ -109,6 +109,8 @@ export interface Projectile {
   coverMask: number;
   /** Alpha 1.9.8 — ACE: the MAIN EVENT round (a heavy card shot: a landed hit pays energy back once). */
   main: boolean;
+  /** Beta 2.8 — FLINT's BROADSIDE: 1 = its musket round, 2 = the cannonball (0 = neither). */
+  broadside: 0 | 1 | 2;
   /** Alpha 1.9.8 — a landed hit (STAR TURN: a regular shot that dies without one breaks the run). */
   landed: boolean;
   /** Alpha 1.9.8 — STAR TURN: this regular shot is the star shot (it never counts towards the next run). */
@@ -215,6 +217,8 @@ export type MatchEvent =
       dx: number;
       dz: number;
       kind: ProjectileKind;
+      /** Beta 2.8 — PRIMED POWDER (FLINT): a primed musket shot (a bigger flash and smoke in the view). */
+      primed?: boolean;
     }
   | {
       type: 'hit';
@@ -317,6 +321,11 @@ export type MatchEvent =
   | { type: 'perfectTake'; side: Side; x: number; z: number; refund: number }
   /** Alpha 1.9.8 — ACE: STAR TURN lit (`ready`: the next shot is the star) or fired (`fire`). */
   | { type: 'starTurn'; side: Side; what: 'ready' | 'fire' }
+  /**
+   * Beta 2.8 — FLINT's BROADSIDE: the backflip starts (`flip`, x/z → tx/tz), the cannon appears at x/z facing dx/dz
+   * (`cannon`), the cannon fires (`fire`), or it is called off before the shot (`cancel`: a stun, a knock-out).
+   */
+  | { type: 'broadside'; side: Side; what: 'flip' | 'cannon' | 'fire' | 'cancel'; x: number; z: number; dx: number; dz: number; tx?: number; tz?: number }
   /** Alpha 1.9.8 — SHOWTIME switched on (`on`) / the next card came out on cue (`cue`). */
   | { type: 'showtime'; side: Side; what: 'on' | 'cue'; x: number; z: number }
   /** Alpha 1.9.8 — MAGNET PULL's pulse from (x, z) at the target (tx, tz); `hit` false: out of reach or dodged. */

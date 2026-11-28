@@ -1,7 +1,7 @@
 {
   "name": "prime-time-showdown",
   "private": true,
-  "version": "2.7.5-beta",
+  "version": "2.8.0-beta",
   "description": "PRIME TIME: SHOWDOWN — stylized 3D tactical card duel browser game (Alpha 1.8.2 Stage 1: PRIME Cloud closed beta — pre-deployment foundation)",
   "type": "module",
   "scripts": {
@@ -67,6 +67,7 @@
     "metrika": "tsx scripts/metrika-check.ts",
     "studio": "tsx scripts/studio-name-check.ts",
     "expansion": "tsx scripts/expansion-check.ts",
+    "pirate28": "tsx scripts/pirate28-check.ts",
     "newsroom": "tsx scripts/newsroom-check.ts",
     "cardsmenu": "tsx scripts/cards-menu-check.ts",
     "cardart": "tsx scripts/card-art-check.ts",

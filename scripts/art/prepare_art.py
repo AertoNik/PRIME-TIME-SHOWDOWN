@@ -49,6 +49,8 @@ ARENAS = {
     'cursed_cemetery_set.png': 'graveyard',
     'new_year_studio_set.png': 'holiday',
     'neon_newsroom.png': 'newsroom',
+    # Beta 2.8: the owner's preview of PIRATE BROADCAST
+    'pirate_broadcast.png': 'pirate',
 }
 ARENA_RATIO = 1.815
 # every preview box of the game is ≤ 120 CSS px wide (prep 112, picker 112, league 92–110, poster 72): 480 px is sharp on 4× screens

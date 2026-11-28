@@ -11,6 +11,8 @@ import { LOOKS } from '../config/looks';
 import { Rng } from '../core/math';
 import { DASH_FX, VICTORY_FX, dashBurst, dashColor, victoryCelebration } from '../render/cosmeticFx';
 
+/** The docs folder the local receiver writes into (scratchpad shot-receiver.mjs [dir]) — pictures are read back from it. */
+const DOCS = 'beta28';
 const realSetTimeout = window.setTimeout.bind(window);
 const realClearTimeout = window.clearTimeout.bind(window);
 const wait = (ms: number) => new Promise<void>((r) => realSetTimeout(r, ms));
@@ -132,7 +134,7 @@ export function installFxLab(g: Game): void {
       return 'at ' + ms;
     },
     /**
-     * The frame as the game draws it (the WebGL canvas, no page UI over it) → docs/beta275/<name>.jpg through the local
+     * The frame as the game draws it (the WebGL canvas, no page UI over it) → docs/<DOCS>/<name>.jpg through the local
      * receiver of the lab (scratchpad shot-receiver.mjs, 127.0.0.1 only). Drawn and read in one go (no kept buffer).
      */
     async capture(name: string, crop: [number, number, number, number] = [0, 0, 1, 1], quality = 0.9): Promise<string> {
@@ -169,7 +171,7 @@ export function installFxLab(g: Game): void {
       }
       return out;
     },
-    /** A comparison sheet: per key a row of «before» then «after» pictures at the given moments → docs/beta275/<name>.jpg. */
+    /** A comparison sheet: per key a row of «before» then «after» pictures at the given moments → docs/<DOCS>/<name>.jpg. */
     async sheet(name: string, keys: string[], moments: number[], cw: number, chFrac: number, pres: string[] = ['before', 'after']): Promise<string> {
       const load = (u: string) =>
         new Promise<HTMLImageElement>((res, rej) => {
@@ -193,7 +195,7 @@ export function installFxLab(g: Game): void {
         let col = 0;
         for (const pre of pres)
           for (const m of moments) {
-            const im = await load(`/docs/beta275/${pre}-${n}-${m}.jpg`);
+            const im = await load(`/docs/${DOCS}/${pre}-${n}-${m}.jpg`);
             x.drawImage(im, col * cw, row * (ch + 22) + 22, cw, ch);
             x.fillText(`${pre === 'before' ? 'ДО' : pre === 'after' ? 'ПОСЛЕ' : pre.toUpperCase()} · ${n} · ${m} мс`, col * cw + 6, row * (ch + 22) + 16);
             col++;
@@ -276,7 +278,7 @@ export function installFxLab(g: Game): void {
       x.fillStyle = '#fff';
       for (let r = 0; r < rows.length; r++)
         for (let k = 0; k < moments.length; k++) {
-          const im = await load(`/docs/beta275/${rows[r][1]}-${moments[k]}.jpg`);
+          const im = await load(`/docs/${DOCS}/${rows[r][1]}-${moments[k]}.jpg`);
           x.drawImage(im, k * cw, r * (ch + 22) + 22, cw, ch);
           x.fillText(`${rows[r][0]} · ${moments[k]}`, k * cw + 6, r * (ch + 22) + 16);
         }
@@ -286,7 +288,7 @@ export function installFxLab(g: Game): void {
     /**
      * MAIN EVENT in a real fight: ACE (in `look`) against a rookie rival, the camera turned to look at ACE from the other
      * end (viewSide 1), MAIN EVENT played from his hand; a picture at each fraction of the wind-up in `at` (the fight
-     * frozen at that exact progress), then at `after` ms past the shot. Pictures → docs/beta275/<prefix>-<k>.jpg.
+     * frozen at that exact progress), then at `after` ms past the shot. Pictures → docs/<DOCS>/<prefix>-<k>.jpg.
      */
     async mainEvent(look: string, at: number[], after: number[], prefix: string, crop?: [number, number, number, number], close = 0, camY = 1.55, lookY = 0.95, yaw = 44): Promise<string[]> {
       const out: string[] = [];
@@ -390,6 +392,102 @@ export function installFxLab(g: Game): void {
         await until(() => false, ms - done);
         done = ms;
         out.push(await snap(`${prefix}-s${ms}`));
+      }
+      quiet = null;
+      lab.release();
+      return out;
+    },
+    /**
+     * Beta 2.8 — any card in a real fight, by time: `fighter` (in `look`) against a quiet rookie rival standing still,
+     * `card` played from the hand, a picture at each of `ms` after the play (the fight stepped frame by frame). `close` >
+     * 0: the lab's own camera `close` m from the fighter, `yaw` degrees off his aim (as in mainEvent). Also returns what
+     * happened (the action stages seen and the cannon count) so a picture can be matched to the simulation.
+     */
+    async cardFrames(fighter: string, look: string, card: string, ms: number[], prefix: string, close = 0, yaw = 44, camY = 1.55, lookY = 0.95, crop?: [number, number, number, number]): Promise<string[]> {
+      const out: string[] = [];
+      const orig = anyG.fighterLook.bind(g);
+      anyG.fighterLook = (id: string) => (id === fighter ? look : orig(id));
+      hold();
+      anyG.launch({ fighter, deck: [card, 'dash', 'shield', 'power_shot'], rival: 'dex', difficulty: 'rookie' }, { kind: 'classic' });
+      anyG.fighterLook = orig;
+      let quiet: (() => void) | null = null;
+      const until = async (pred: () => boolean, maxMs = 15000) => {
+        const max = Math.round(maxMs / (1000 / 60));
+        for (let n = 0; n < max && !pred(); n++) {
+          if (g.paused) {
+            g.ui.closeModal();
+            anyG.resume();
+          }
+          quiet?.();
+          run(1000 / 60);
+          if (n % 30 === 29) await wait(0);
+        }
+        return pred();
+      };
+      if (!(await until(() => g.match?.phase === 'fight'))) {
+        lab.release();
+        return ['no fight'];
+      }
+      const m = g.match!;
+      const hands = (m as unknown as { hands: { hand: string[]; energy: number }[] }).hands;
+      const rv = m.fighters[1] as unknown as { x: number; z: number; vx: number; vz: number };
+      let hx = rv.x;
+      let hz = rv.z;
+      quiet = () => {
+        hands[1].energy = 0;
+        rv.x = hx;
+        rv.z = hz;
+        rv.vx = 0;
+        rv.vz = 0;
+      };
+      await until(() => false, 500);
+      g.battleView.setup(m, [look, null], 1, false);
+      await until(() => false, 1200);
+      hx = rv.x;
+      hz = rv.z;
+      const f = m.fighters[0];
+      hands[0].energy = 10;
+      const idx = hands[0].hand.indexOf(card);
+      out.push(`hand ${hands[0].hand.join(',')} → ${idx} · ${String(m.playCard(0, idx))}`);
+      const a0 = f.action as unknown as { dirX?: number; dirZ?: number };
+      const dx = a0.dirX ?? 0;
+      const dz = a0.dirZ ?? -1;
+      const snap = async (name: string): Promise<string> => {
+        if (!close) return lab.capture(name, crop);
+        const cam = g.renderer.camera;
+        const p0 = cam.position.clone();
+        const q0 = cam.quaternion.clone();
+        const fov0 = cam.fov;
+        const at3 = { x: f.x, z: f.z };
+        const cy = Math.cos((yaw * Math.PI) / 180);
+        const sy = Math.sin((yaw * Math.PI) / 180);
+        let ux = dx * cy - dz * sy;
+        let uz = dz * cy + dx * sy;
+        const vx = dx * cy + dz * sy;
+        const vz = dz * cy - dx * sy;
+        if (Math.hypot(at3.x + vx * close, at3.z + vz * close) < Math.hypot(at3.x + ux * close, at3.z + uz * close)) [ux, uz] = [vx, vz];
+        cam.position.set(at3.x + ux * close, camY, at3.z + uz * close);
+        cam.lookAt(at3.x + dx * 0.3, lookY, at3.z + dz * 0.3);
+        cam.fov = 34;
+        cam.updateProjectionMatrix();
+        cam.updateMatrixWorld();
+        g.vfx.update(0, cam);
+        const r = await lab.capture(name, crop);
+        cam.position.copy(p0);
+        cam.quaternion.copy(q0);
+        cam.fov = fov0;
+        cam.updateProjectionMatrix();
+        cam.updateMatrixWorld();
+        g.vfx.update(0, cam);
+        return r;
+      };
+      const bv = g.battleView as unknown as { broadside?: { active: number } };
+      let done = 0;
+      for (const t of ms) {
+        await until(() => false, t - done);
+        done = t;
+        const a = f.action as unknown as { kind: string; stage?: string; card?: string };
+        out.push(`${t} ms: ${a.kind}${a.stage ? '/' + a.stage : ''}${a.card ? '/' + a.card : ''} · cannons ${bv.broadside?.active ?? '-'} · ${await snap(`${prefix}-${t}`)}`);
       }
       quiet = null;
       lab.release();

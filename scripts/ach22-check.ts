@@ -22,7 +22,7 @@ const store = (d: SaveData) => ({ data: d, saves: 0, save() { this.saves++; } })
 
 // ------------------------------------------------------------------ the definitions
 check('four MASTERY achievements with fixed ids', MASTERY_IDS.join() === 'mastery-roster,mastery-combo,mastery-rating,mastery-champion');
-check('the career roster is RAY and the six contract fighters (the seasonal stars are not part of it)', careerRoster().join() === 'ray,bruno,nika,vega,kai,rina,ace');
+check('the career roster is RAY and the seven contract fighters (the seasonal stars are not part of it; Beta 2.8: + FLINT)', careerRoster().join() === 'ray,bruno,nika,vega,kai,rina,ace,flint');
 const goalMoney = GOALS.map((g) => g.reward.money);
 const goalRep = GOALS.map((g) => g.reward.rep);
 check('every reward is on the scale of the «Цели сезона» (money and ★ within their range)', MASTERY.every((m) => m.reward.money >= Math.min(...goalMoney) && m.reward.money <= Math.max(...goalMoney) && m.reward.rep >= Math.min(...goalRep) && m.reward.rep <= Math.max(...goalRep)));

@@ -133,11 +133,32 @@ const RANDOM = S(`
   <rect x="56" y="21" width="48" height="48" rx="10" fill="#fff" transform="rotate(-8 80 45)"/>
   <g fill="#1a1d4a" transform="rotate(-8 80 45)"><circle cx="68" cy="33" r="4"/><circle cx="92" cy="33" r="4"/><circle cx="80" cy="45" r="4"/><circle cx="68" cy="57" r="4"/><circle cx="92" cy="57" r="4"/></g>`);
 
+// Beta 2.8 — PIRATE BROADCAST: a temporary drawing until the owner's preview exists (no file, nothing broken): the stern
+// castle with its lit windows, two masts with sails, the deck with a brass compass rose and painted waves at the sides
+const PIRATE = S(`
+  <rect width="160" height="90" fill="#0a0b16"/>
+  <g fill="#f0e2c0">
+    <path d="M30 6 Q38 16 30 30 L50 30 Q58 16 50 6 Z"/><path d="M110 6 Q118 16 110 30 L130 30 Q138 16 130 6 Z"/>
+  </g>
+  <circle cx="40" cy="18" r="5" fill="none" stroke="#a3182e" stroke-width="1.6"/><circle cx="120" cy="18" r="5" fill="none" stroke="#a3182e" stroke-width="1.6"/>
+  <rect x="39" y="2" width="2" height="40" fill="#5a3519"/><rect x="119" y="2" width="2" height="40" fill="#5a3519"/>
+  <rect x="44" y="28" width="72" height="16" fill="#3a2112"/>
+  <rect x="44" y="27" width="72" height="2" fill="#d9a646"/>
+  <g fill="#ffb04a">${[0, 1, 2, 3, 4].map((i) => `<path d="M${50 + i * 13} 41 L${50 + i * 13} 34 Q${54 + i * 13} 30 ${58 + i * 13} 34 L${58 + i * 13} 41 Z"/>`).join('')}</g>
+  <rect x="0" y="43" width="160" height="5" fill="#d9a646"/>
+  <path d="${FLOOR}" fill="#7a4826"/>
+  <g stroke="#5a3218" stroke-width=".6">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<line x1="${48 + i * 9}" y1="48" x2="${30 + i * 14.3}" y2="88"/>`).join('')}</g>
+  <path d="${RIM}" fill="none" stroke="#ffc85a" stroke-width="2"/>
+  <g transform="translate(80 67)"><ellipse rx="15" ry="7" fill="none" stroke="#e9b54e" stroke-width="1.4"/>
+    <path d="M0 -6 L2 0 L0 6 L-2 0 Z M-13 0 L0 -1.2 L13 0 L0 1.2 Z" fill="#ffd27a"/></g>
+  <g fill="#1a7f9e">${[0, 1].map((k) => `<path d="M${k ? 140 : 0} 62 q5 -5 10 0 t10 0 t10 0 L${k ? 160 : 20} 90 L${k ? 140 : 0} 90 Z"/>`).join('')}</g>
+  <g fill="#e8f8ff">${[0, 1].map((k) => `<path d="M${k ? 140 : 0} 62 q5 -5 10 0 t10 0" fill="none" stroke="#e8f8ff" stroke-width="1.2"/>`).join('')}</g>`);
+
 /** The page's base (Vite `base: './'`); scripts run without Vite and get the same relative path. */
 const BASE = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
 
 /**
- * Alpha 1.9.9 — CARD EVOLUTION: the owner's 3D previews of six sets (PRIME_TIME_1_9_9_ARENA_PREVIEWS) replace the flat
+ * Alpha 1.9.9 — CARD EVOLUTION: the owner's 3D previews of six sets (Beta 2.8: seven, + PIRATE BROADCAST) (PRIME_TIME_1_9_9_ARENA_PREVIEWS) replace the flat
  * drawings above (kept as the fallback). The game's copies (scripts/art/prepare_art.py → public/arenas/sm/<id>.webp,
  * 480 × 264, ratio 1.815, transparent rounded corners) are only pictures: a set's name, availability and rules stay in
  * arenas.config.ts — HOLIDAY BROADCAST stays locked outside WINTER SHOWDOWN whatever its preview shows. HAUNTED PRIME
@@ -150,6 +171,8 @@ export const ARENA_PREVIEWS: Readonly<Partial<Record<ArenaPref, string>>> = {
   graveyard: 'graveyard',
   holiday: 'holiday',
   newsroom: 'newsroom',
+  // Beta 2.8: the owner's preview of PIRATE BROADCAST (the drawing above stays as the fallback)
+  pirate: 'pirate',
 };
 
 /** The preview file of a set, or null (drawn). Every preview box is ≤ 120 CSS px wide, so one 480 px file is enough. */
@@ -171,5 +194,6 @@ export const ARENA_ART: Record<ArenaPref, string> = {
   graveyard: picture('graveyard', GRAVEYARD),
   holiday: picture('holiday', HOLIDAY),
   newsroom: picture('newsroom', NEWSROOM),
+  pirate: picture('pirate', PIRATE),
   random: picture('random', RANDOM),
 };

@@ -3,7 +3,7 @@ import type { CardId, ComboDef } from '../config/types';
 import { boost, toward } from './ComboSystem';
 import { clamp, clampRoundedRect, wrapAngle, type ClampResult } from '../core/math';
 import { lineReach, type BankSolution } from './CombatSystem';
-import type { BiteAction, CutAction, FighterSim, RushAction, WindupAction } from './FighterSim';
+import type { BiteAction, BroadsideAction, CutAction, FighterSim, RushAction, WindupAction } from './FighterSim';
 import type { Match } from './Match';
 import { dm } from '../core/dmath';
 
@@ -13,7 +13,8 @@ const aim = { x: 0, z: 0 };
 
 /** Alpha 1.6: the new cards announce their activation (gesture + sound in the view). */
 /** Alpha 1.9.9: the card attacks with a wind-up — the ones SHOWTIME's cue speeds up (and the only ones that use it). */
-const WINDUP_CARDS = new Set<CardId>(['power_shot', 'charged_shot', 'bank_shot', 'knockout', 'bat_bite', 'main_event']);
+// (Beta 2.8: + FLINT's BROADSIDE — its stance is a wind-up like the others)
+const WINDUP_CARDS = new Set<CardId>(['power_shot', 'charged_shot', 'bank_shot', 'knockout', 'bat_bite', 'main_event', 'broadside']);
 
 const CAST_CARDS = new Set<CardId>([
   'spotlight_tag',
@@ -123,9 +124,11 @@ export class Abilities {
       case 'bank_shot':
       case 'knockout':
       case 'bat_bite':
-      case 'main_event': {
+      case 'main_event':
+      case 'broadside': {
         // (Alpha 1.7: BAT BITE's predatory coil is a windup like the others — readable, interruptible;
-        // 1.9.8: so is ACE's MAIN EVENT stance — the cuff, the spotlight, then the shot)
+        // 1.9.8: so is ACE's MAIN EVENT stance — the cuff, the spotlight, then the shot; Beta 2.8: FLINT's BROADSIDE
+        // stance before the backflip)
         const t =
           card === 'power_shot'
             ? CARD_TUNING.power_shot
@@ -137,7 +140,9 @@ export class Abilities {
                   ? CARD_TUNING.bat_bite
                   : card === 'main_event'
                     ? CARD_TUNING.main_event
-                    : CARD_TUNING.knockout;
+                    : card === 'broadside'
+                      ? CARD_TUNING.broadside
+                      : CARD_TUNING.knockout;
         // (Beta 2.7 LIVE DUELS: both people wind up with the telegraph — the same rule for both corners)
         const telegraph = f.side === 1 || m.cfg.live === true;
         const total = (telegraph ? t.telegraph * m.difficulty.telegraphMult : t.windup) * (onCue ? CARD_TUNING.showtime.windupMult : 1);
@@ -581,6 +586,24 @@ export class Abilities {
         boost: mult,
       });
       f.fireTimer = Math.max(f.fireTimer, 0.35);
+    } else if (a.card === 'broadside') {
+      // Beta 2.8 — FLINT's BROADSIDE: the backflip away from the target (see updateBroadside), the barrier and cover stop
+      // it like a DASH; the musket round on landing, then the cannon
+      const t = CARD_TUNING.broadside;
+      const fromX = f.x;
+      const fromZ = f.z;
+      clampRoundedRect(fromX - dirX * t.flipDistance, fromZ - dirZ * t.flipDistance, ARENA.halfX, ARENA.halfZ, ARENA.cornerRadius, tmp);
+      if (m.covers.live > 0) {
+        const free = m.covers.sweep(fromX, fromZ, tmp.x, tmp.z, f.radius);
+        if (free < 1) {
+          tmp.x = fromX + (tmp.x - fromX) * free;
+          tmp.z = fromZ + (tmp.z - fromZ) * free;
+        }
+      }
+      const dist = dm.hypot(tmp.x - fromX, tmp.z - fromZ);
+      f.action = { kind: 'broadside', stage: 'flip', t: 0, total: t.flipTime, dirX: -dirX, dirZ: -dirZ, speed: dist / t.flipTime, combo: a.combo, power: p, mult, cx: 0, cz: 0, cyaw: 0 };
+      f.facing = dm.atan2(dirX, dirZ);
+      m.emit({ type: 'broadside', side: f.side, what: 'flip', x: fromX, z: fromZ, dx: dirX, dz: dirZ, tx: tmp.x, tz: tmp.z });
     } else if (a.card === 'bat_bite') {
       // Alpha 1.7 — the swarm lunge (see updateBite)
       const t = CARD_TUNING.bat_bite;
@@ -896,6 +919,75 @@ export class Abilities {
    * unless DASH i-frames, FALSE START or a SHIELD answer it. A landed bite opens the bleed and he
    * springs back out of reach; a miss leaves him open.
    */
+  /**
+   * Beta 2.8 — FLINT's BROADSIDE after the stance: the backflip (`flip`) ends in the musket round; then the deck cannon
+   * appears beside him (on his free side, or the other if cover or the barrier is there), its barrel turns after the target
+   * for `aim` s and fires the cannonball (`cannon`). The cannon is no object of the fight: a position the ball starts from.
+   */
+  updateBroadside(f: FighterSim, a: BroadsideAction, dt: number): void {
+    const m = this.m;
+    const t = CARD_TUNING.broadside;
+    a.t += dt;
+    const sp = a.combo ? { crit: true, combo: a.combo, boost: a.mult } : {};
+    if (a.stage === 'flip') {
+      if (a.t < a.total) return;
+      f.vx = f.vz = 0;
+      // the musket round: aimed like every card shot (at what FLINT sees), no lead
+      m.combat.windupAim(f, 'broadside', a.combo, aim);
+      let dx = aim.x - f.x;
+      let dz = aim.z - f.z;
+      let d = dm.hypot(dx, dz) || 1;
+      dx /= d;
+      dz /= d;
+      m.combat.fireBroadsideMusket(f, dx, dz, t.musket.damage * a.mult * f.outgoingDamageMult(), sp);
+      // the cannon: on his left (the musket is on the right), else on his right, kept inside the barrier
+      const yaw = dm.atan2(dx, dz);
+      const lx = dm.cos(yaw);
+      const lz = -dm.sin(yaw);
+      let placed = false;
+      for (const side of [1, -1]) {
+        clampRoundedRect(f.x + lx * t.cannonSide * side, f.z + lz * t.cannonSide * side, ARENA.halfX, ARENA.halfZ, ARENA.cornerRadius, tmp);
+        if (!tmp.hit && (m.covers.live <= 0 || m.covers.clear(tmp.x, tmp.z, 0.45))) {
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) clampRoundedRect(f.x + lx * t.cannonSide, f.z + lz * t.cannonSide, ARENA.halfX, ARENA.halfZ, ARENA.cornerRadius, tmp);
+      a.cx = tmp.x;
+      a.cz = tmp.z;
+      m.combat.leadAim(f, t.cannon.speed, t.cannon.lead, aim);
+      dx = aim.x - a.cx;
+      dz = aim.z - a.cz;
+      d = dm.hypot(dx, dz) || 1;
+      a.cyaw = dm.atan2(dx / d, dz / d);
+      a.stage = 'cannon';
+      a.t = 0;
+      a.total = t.aim;
+      a.speed = 0;
+      m.emit({ type: 'broadside', side: f.side, what: 'cannon', x: a.cx, z: a.cz, dx: dm.sin(a.cyaw), dz: dm.cos(a.cyaw) });
+      return;
+    }
+    // the barrel follows the target (led by the ball's flight), at most `turn` rad/s
+    m.combat.leadAim(f, t.cannon.speed, t.cannon.lead, aim);
+    const want = dm.atan2(aim.x - a.cx, aim.z - a.cz);
+    a.cyaw = wrapAngle(a.cyaw + clamp(wrapAngle(want - a.cyaw), -t.turn * dt, t.turn * dt));
+    if (a.t < a.total) return;
+    const dx = dm.sin(a.cyaw);
+    const dz = dm.cos(a.cyaw);
+    m.combat.fireBroadsideCannon(f, a.cx + dx * 0.55, a.cz + dz * 0.55, a.cyaw, t.cannon.damage * a.mult * f.outgoingDamageMult(), sp);
+    m.emit({ type: 'broadside', side: f.side, what: 'fire', x: a.cx, z: a.cz, dx, dz });
+    f.action = { kind: 'none' };
+    f.fireTimer = Math.max(f.fireTimer, 0.45);
+  }
+
+  /** Beta 2.8: BROADSIDE called off before the cannon fired (a stun, a knock-out, the end of the fight): the cannon vanishes. */
+  cancelBroadside(f: FighterSim): void {
+    const a = f.action;
+    if (a.kind !== 'broadside') return;
+    f.action = { kind: 'none' };
+    this.m.emit({ type: 'broadside', side: f.side, what: 'cancel', x: a.stage === 'cannon' ? a.cx : f.x, z: a.stage === 'cannon' ? a.cz : f.z, dx: 0, dz: 0 });
+  }
+
   updateBite(f: FighterSim, foe: FighterSim, a: BiteAction, dt: number): void {
     const m = this.m;
     const t = CARD_TUNING.bat_bite;

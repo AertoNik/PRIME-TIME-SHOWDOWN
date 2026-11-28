@@ -363,11 +363,12 @@ const CATALOG_275: ShopSku[] = [...CATALOG_198.slice(0, 6), ...SKINS_275, ...CAT
       claim.cosmetics.owned = ['card_vhs'];
       // (1.9.7: a save of today's game lists CRAX — a server before 1.9.7 does not know him and refuses it: the 1.9.7
       // server is released before the site; without CRAX the old server still takes the 1.8.8 fields)
-      // (1.9.8: the same for ACE — a server before 1.9.8 does not know him)
+      // (1.9.8: the same for ACE — a server before 1.9.8 does not know him; Beta 2.8: and FLINT — the 2.8 server goes first)
       const noCrax = (o: any) => {
         const c = JSON.parse(JSON.stringify(o));
         delete c.fighters.crax;
         delete c.fighters.ace;
+        delete c.fighters.flint;
         return c;
       };
       const onlyAce = (o: any) => {
@@ -378,6 +379,13 @@ const CATALOG_275: ShopSku[] = [...CATALOG_198.slice(0, 6), ...SKINS_275, ...CAT
       check('live 1.8.4 server: accepts a 1.8.8 save, with and without wardrobe choices (no server update needed for them)', ok184(noCrax(plain)) && ok184(noCrax(worn)));
       check('1.9.7: a server before 1.9.7 refuses a save with CRAX («unknown fighter») — the 1.9.7 server goes live BEFORE the site', !ok184(plain));
       check('1.9.8: an old server refuses a save with ACE («unknown fighter») — the 1.9.8 server goes live BEFORE the site', !ok184(onlyAce(plain)));
+      const onlyFlint = (o: any) => {
+        const c = JSON.parse(JSON.stringify(o));
+        delete c.fighters.crax;
+        delete c.fighters.ace;
+        return c;
+      };
+      check('Beta 2.8: an old server refuses a save with FLINT («unknown fighter») — the 2.8 server goes live BEFORE the site', !ok184(onlyFlint(plain)));
       check('live 1.8.4 server: refuses a save claiming a PRIME SHOP item (an id it does not know)', !ok184(claim));
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });

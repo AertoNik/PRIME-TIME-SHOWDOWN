@@ -152,8 +152,8 @@ for (const [style, set] of Object.entries(VICTORY_SETS)) {
 // weapon fire styles
 {
   const weapons = Object.keys(FIRE_STYLE);
-  // (1.9.8: + ACE's GOLDEN ACE revolver)
-  check(`fire styles exist for all ${weapons.length} weapons`, weapons.length === 9 && weapons.includes('revolver'));
+  // (1.9.8: + ACE's GOLDEN ACE revolver; Beta 2.8: + FLINT's musket)
+  check(`fire styles exist for all ${weapons.length} weapons`, weapons.length === 10 && weapons.includes('revolver') && weapons.includes('musket'));
   // the opening shot after a pause commits harder than the next shot of the series
   const { rig, anim } = models.get('bruno');
   anim.reset(0);

@@ -101,10 +101,10 @@ function rulesChecks(): void {
   check(`1.9.7: a NEW SIM_VERSION for the new fighter and set (${SIM_VERSION}, was 76236bbb2e281ec4) — server and game together`, (SIM_VERSION as string) !== '76236bbb2e281ec4');
   const LR = req('./league_rules.js');
   // (1.9.8: + NEON NEWSROOM, a permanent set — five permanent sets)
-  check('1.9.3: the permanent sets are the four of 1.9.0, CURSED CEMETERY included all year — 1.9.8: + NEON NEWSROOM', JSON.stringify(LR.arenas) === JSON.stringify(['original', 'casino', 'backlot', 'graveyard', 'newsroom']) && JSON.stringify(LEAGUE_ARENAS) === JSON.stringify(LR.arenas) && availableArenas('none').includes('graveyard'));
+  check('1.9.3: the permanent sets are the four of 1.9.0, CURSED CEMETERY included all year — 1.9.8: + NEON NEWSROOM, Beta 2.8: + PIRATE BROADCAST', JSON.stringify(LR.arenas) === JSON.stringify(['original', 'casino', 'backlot', 'graveyard', 'newsroom', 'pirate']) && JSON.stringify(LEAGUE_ARENAS) === JSON.stringify(LR.arenas) && availableArenas('none').includes('graveyard'));
   const cat = leagueArenaCatalog();
   const hw = cat.find((a) => a.id === 'haunted');
-  check('1.9.3: the seasonal sets come from the game\'s own catalogue and calendar (no second list): HAUNTED with the dated Halloween events, HOLIDAY (1.9.7) with WINTER SHOWDOWN only; a theme without a dated event (WINTER GALA preview) opens nothing', JSON.stringify(LR.arenaCatalog) === JSON.stringify(cat) && !!hw && hw.windows!.every((w) => EVENTS.some((e) => e.id === w.event && e.themeId === 'halloween' && e.start === w.from && e.end === w.until)) && cat.filter((a) => a.windows).every((a) => a.windows!.length > 0) && cat.length === 7 && !cat.find((a) => a.id === 'newsroom')?.windows && JSON.stringify(cat.find((a) => a.id === 'holiday')?.windows) === JSON.stringify([{ event: 'winter-2026', from: '2026-12-02T21:00:00Z', until: '2027-01-03T21:00:00Z' }]), JSON.stringify(cat));
+  check('1.9.3: the seasonal sets come from the game\'s own catalogue and calendar (no second list): HAUNTED with the dated Halloween events, HOLIDAY (1.9.7) with WINTER SHOWDOWN only; a theme without a dated event (WINTER GALA preview) opens nothing', JSON.stringify(LR.arenaCatalog) === JSON.stringify(cat) && !!hw && hw.windows!.every((w) => EVENTS.some((e) => e.id === w.event && e.themeId === 'halloween' && e.start === w.from && e.end === w.until)) && cat.filter((a) => a.windows).every((a) => a.windows!.length > 0) && cat.length === 8 && !cat.find((a) => a.id === 'newsroom')?.windows && !cat.find((a) => a.id === 'pirate')?.windows && JSON.stringify(cat.find((a) => a.id === 'holiday')?.windows) === JSON.stringify([{ event: 'winter-2026', from: '2026-12-02T21:00:00Z', until: '2027-01-03T21:00:00Z' }]), JSON.stringify(cat));
   // the game's own calendar (EventManager, auto mode) at the same moments as the server's rule
   const clientSets = (t: number) => {
     const em = new EventManager({ data: defaultSave(), save() {} } as unknown as SaveSystem, { clock: () => t, settings: { mode: 'auto', forcedEventId: 'none' } });
@@ -126,7 +126,7 @@ function rulesChecks(): void {
     const nyEvent = { ...EVENTS[1], id: 'newyear-2027', start: '2027-02-10T00:00:00Z', end: '2027-03-01T00:00:00Z' };
     const fut = leagueArenaCatalog({ ...ARENAS, newyear_gala: winterSet } as any, [...ARENA_ORDER, 'newyear_gala'], [...EVENTS, nyEvent]);
     const at = (d: string) => LS.arenasIn(fut, T(d)).join();
-    check('1.9.3: a future seasonal set (made-up NEW YEAR GALA + a dated winter event) needs no league code: catalogued from the set and the calendar, open only inside its event, the same rule on both sides', at('2027-02-09T23:59:59Z') === 'original,casino,backlot,graveyard,newsroom' && at('2027-02-15T12:00:00Z') === 'original,casino,backlot,graveyard,holiday,newsroom,newyear_gala' && at('2027-03-01T00:00:00Z') === 'original,casino,backlot,graveyard,newsroom' && ['2026-10-25T00:00:00Z', '2027-02-15T12:00:00Z'].every((d) => LS.arenasIn(fut, T(d)).join() === leagueArenasAt(fut, T(d)).join()), [at('2027-02-09T23:59:59Z'), at('2027-02-15T12:00:00Z'), at('2027-03-01T00:00:00Z')].join(' | '));
+    check('1.9.3: a future seasonal set (made-up NEW YEAR GALA + a dated winter event) needs no league code: catalogued from the set and the calendar, open only inside its event, the same rule on both sides', at('2027-02-09T23:59:59Z') === 'original,casino,backlot,graveyard,newsroom,pirate' && at('2027-02-15T12:00:00Z') === 'original,casino,backlot,graveyard,holiday,newsroom,pirate,newyear_gala' && at('2027-03-01T00:00:00Z') === 'original,casino,backlot,graveyard,newsroom,pirate' && ['2026-10-25T00:00:00Z', '2027-02-15T12:00:00Z'].every((d) => LS.arenasIn(fut, T(d)).join() === leagueArenasAt(fut, T(d)).join()), [at('2027-02-09T23:59:59Z'), at('2027-02-15T12:00:00Z'), at('2027-03-01T00:00:00Z')].join(' | '));
   }
   check('1.9.3: HAUNTED is a choice only inside its event (before / after → «closed», 409 arena_unavailable); forged ids stay RANDOM', LS.arenaChoice('haunted', T('2026-10-25T00:00:00Z')) === 'haunted' && LS.arenaChoice('haunted', T('2026-11-04T00:00:00Z')) === null && LS.arenaChoice('haunted', T('2026-10-19T00:00:00Z')) === null && LS.arenaChoice('moon', T('2026-10-25T00:00:00Z')) === 'random' && LS.arenaChoice('graveyard', T('2027-03-01T00:00:00Z')) === 'graveyard');
   check('8 major ranks in rising order, III → II → I inside each, the last without divisions', RANKS.length === 8 && RANKS.every((r, i) => i === 0 || r.base > RANKS[i - 1].base) && LM.rankOf(0).division === 'III' && LM.rankOf(299).division === 'I' && LM.rankOf(4200).division === null);
@@ -164,7 +164,8 @@ function rulesChecks(): void {
   check('a new season: RP × 0.6 keeps the rank it lands in, MMR moves a quarter back to the start', sr.rp === 1560 && sr.floor === 1200 && sr.mmr === 1225);
   const e1 = Date.parse(LEAGUE.season.epoch);
   check('seasons by the server clock: season 1 starts Monday 2 Nov 2026 00:00 MSK and lasts 42 days; before it — 0', LM.seasonOf(e1 - 1) === 0 && LM.seasonOf(e1) === 1 && LM.seasonOf(e1 + 42 * 86400000 - 1) === 1 && LM.seasonOf(e1 + 42 * 86400000) === 2);
-  check('upgrades off: every level fights at ×1', LM.levelMult(10, false).hp === 1 && LM.levelMult(10, true).hp === 1.06);
+  check('upgrades off: every level fights at ×1; level 11 (stored 10) = +4 % HP and damage (Beta 2.8)', LM.levelMult(10, false).hp === 1 && LM.levelMult(10, true).hp === 1.04 && LM.levelMult(10, true).dmg === 1.04);
+  check(`Beta 2.8: the price table is progressive (${LEAGUE.upgrades.cost.join(' → ')}), 10 steps, no step cheaper than the one before`, LEAGUE.upgrades.cost.length === LEAGUE.upgrades.maxLevel && LEAGUE.upgrades.cost.every((c, i, a) => i === 0 || c > a[i - 1]) && LM.upgradeCost(0) === 25 && LM.upgradeCost(10) === null);
   check('every league card has a kind; DIRECTOR\'S CUT (the boss\'s) is not a league card', !('directors_cut' in CARD_KIND) && Object.keys(CARD_KIND).length === 29 && CARD_KIND.twelfth_strike === 'attack');
 }
 
@@ -376,7 +377,7 @@ async function serverChecks(): Promise<void> {
   await giveSave(H1, ['ray', 'vega'], []);
   await call(H1, 'POST', '/api/prime/league/join', { accept: true, rules: 1 });
   const meH = await call(H1, 'GET', '/api/prime/league/me');
-  check(`the server opens HAUNTED PRIME SET while Halloween runs (${new Date(clock).toISOString().slice(0, 16)}): 6 sets (1.9.8: the permanent NEON NEWSROOM too), its closing time 4 Nov 00:00 UTC`, meH.j.arenas?.join() === 'original,casino,backlot,haunted,graveyard,newsroom' && meH.j.arenaUntil?.haunted === Date.parse('2026-11-04T00:00:00Z'), JSON.stringify({ a: meH.j.arenas, u: meH.j.arenaUntil }));
+  check(`the server opens HAUNTED PRIME SET while Halloween runs (${new Date(clock).toISOString().slice(0, 16)}): 7 sets (1.9.8: the permanent NEON NEWSROOM too; Beta 2.8: PIRATE BROADCAST), its closing time 4 Nov 00:00 UTC`, meH.j.arenas?.join() === 'original,casino,backlot,haunted,graveyard,newsroom,pirate' && meH.j.arenaUntil?.haunted === Date.parse('2026-11-04T00:00:00Z'), JSON.stringify({ a: meH.j.arenas, u: meH.j.arenaUntil }));
   const startH = (body: any = {}) => call(H1, 'POST', '/api/prime/league/match/start', { mode: 'duel', fighter: 'vega', deck: FIGHTERS.vega.defaultDeck, sim: SIM_VERSION, op: op(), ...body });
   const mh = (await startH({ arena: 'haunted' })).j.match;
   const th = botTaps(snapFrom(mh), 0.3);
@@ -792,7 +793,7 @@ async function serverChecks(): Promise<void> {
   tick(HOUR_MS + 60000);
   // (1.9.7: these December moments fall inside WINTER SHOWDOWN — its HOLIDAY BROADCAST is open with the permanent four)
   const openNow = leagueArenasAt(leagueArenaCatalog(), clock);
-  check(`1.9.7: on ${when} the open sets are the permanent ones (1.9.8: five, NEON NEWSROOM included) + HOLIDAY BROADCAST (WINTER SHOWDOWN runs) — ${openNow.join()}`, openNow.join() === 'original,casino,backlot,graveyard,holiday,newsroom');
+  check(`1.9.7: on ${when} the open sets are the permanent ones (1.9.8: five, NEON NEWSROOM included; Beta 2.8: six, + PIRATE BROADCAST) + HOLIDAY BROADCAST (WINTER SHOWDOWN runs) — ${openNow.join()}`, openNow.join() === 'original,casino,backlot,graveyard,holiday,newsroom,pirate');
   // RANDOM: an old game sends nothing, a new one sends «random»
   const rnd: string[] = [];
   let rndPick = true;
@@ -812,14 +813,14 @@ async function serverChecks(): Promise<void> {
     fz.push(`${JSON.stringify(f)}→${r.j.match?.arena}/${r.j.match?.arenaPick}`);
     if (r.j.match) await quit(RIV, r.j.match);
   }
-  check('a forged set (unknown ids, «__proto__», «toString», a number, an object, wrong case) never reaches a fight: RANDOM among the sets open now', fz.every((x) => /→(original|casino|backlot|graveyard|holiday|newsroom)\/random$/.test(x)), fz.join(' '));
+  check('a forged set (unknown ids, «__proto__», «toString», a number, an object, wrong case) never reaches a fight: RANDOM among the sets open now', fz.every((x) => /→(original|casino|backlot|graveyard|holiday|newsroom|pirate)\/random$/.test(x)), fz.join(' '));
   // after Halloween: the seasonal set is closed for new fights — and kept where it was fixed before
   const meAfter = await call(RIV, 'GET', '/api/prime/league/me');
-  check(`after the Halloween event (${when}) the server opens the permanent sets (1.9.8: five) — and (1.9.7) HOLIDAY BROADCAST of the running WINTER SHOWDOWN, until its end`, meAfter.j.arenas?.join() === 'original,casino,backlot,graveyard,holiday,newsroom' && Object.keys(meAfter.j.arenaUntil ?? {}).join() === 'holiday');
+  check(`after the Halloween event (${when}) the server opens the permanent sets (1.9.8: five; Beta 2.8: six) — and (1.9.7) HOLIDAY BROADCAST of the running WINTER SHOWDOWN, until its end`, meAfter.j.arenas?.join() === 'original,casino,backlot,graveyard,holiday,newsroom,pirate' && Object.keys(meAfter.j.arenaUntil ?? {}).join() === 'holiday');
   const closedDuel = await startR({ arena: 'haunted' });
   const seriesBefore = (await admin.collection('league_series').getFullList({ filter: `owner = "${RIV.id}"` })).length;
   const closedRush = await call(RIV, 'POST', '/api/prime/league/series/start', { kind: 'rush', sim: SIM_VERSION, op: op(), lineup: [{ fighter: 'ray', deck: FIGHTERS.ray.defaultDeck }], arena: 'haunted' });
-  check('HAUNTED after its event: a new duel or series on it → 409 arena_unavailable with the sets open now; no match, no series made', closedDuel.status === 409 && closedDuel.j.code === 'arena_unavailable' && closedDuel.j.arenas.join() === 'original,casino,backlot,graveyard,holiday,newsroom' && closedRush.j?.code === 'arena_unavailable' && (await admin.collection('league_series').getFullList({ filter: `owner = "${RIV.id}"` })).length === seriesBefore && !(await call(RIV, 'GET', '/api/prime/league/me')).j.active);
+  check('HAUNTED after its event: a new duel or series on it → 409 arena_unavailable with the sets open now; no match, no series made', closedDuel.status === 409 && closedDuel.j.code === 'arena_unavailable' && closedDuel.j.arenas.join() === 'original,casino,backlot,graveyard,holiday,newsroom,pirate' && closedRush.j?.code === 'arena_unavailable' && (await admin.collection('league_series').getFullList({ filter: `owner = "${RIV.id}"` })).length === seriesBefore && !(await call(RIV, 'GET', '/api/prime/league/me')).j.active);
   const hNext = await call(H1, 'POST', '/api/prime/league/series/next', { kind: 'rush' });
   check('the run started on HAUNTED during Halloween goes on there after the event (fixed in the series)', hNext.status === 200 && hNext.j.match.arena === 'haunted' && hNext.j.series.arena === 'haunted');
   const hNextDone = await call(H1, 'POST', `/api/prime/league/match/${hNext.j.match.id}/finish`, { inputs: [[0, -1]] });
@@ -1042,18 +1043,73 @@ async function serverChecks(): Promise<void> {
     check('PRIME_LEAGUE_EXCHANGE=off: the exchange answers 404 exchange_off; the items already taken stay taken', off.status === 404 && off.j.code === 'exchange_off' && meOff.exchange.on === false && meOff.exchange.owned.join(',') === 'card_league_ranked');
   }
 
-  section('Сервер: улучшения бойцов (флаг) и выключенная лига');
+  section('Сервер: прокачка бойцов 1–11 (Beta 2.8, флаг) и выключенная лига');
   check('upgrades are off by default (404 upgrades_off) — no level counts in a fight', (await call(A, 'POST', '/api/prime/league/upgrade', { fighter: 'ray', op: op() })).j?.code === 'upgrades_off');
   await restart({ PRIME_LEAGUE_UPGRADES: 'on' });
-  const tok = (await prof(A)).tokens;
-  const same = op();
-  const ups = await Promise.all([0, 1, 2].map(() => call(A, 'POST', '/api/prime/league/upgrade', { fighter: 'ray', op: same })));
-  check(`with the flag: level 1 for ${LM.upgradeCost(0)} tokens; three taps of one request → one level, one charge`, ups.filter((r) => r.j.ok && !r.j.duplicate).length === 1 && (await prof(A)).tokens === tok - LM.upgradeCost(0));
-  const lvl = await Promise.all([0, 1, 2, 3, 4, 5].map(() => call(A, 'POST', '/api/prime/league/upgrade', { fighter: 'ray', op: op() })));
-  check('parallel purchases never take the balance below zero', (await prof(A)).tokens >= 0 && lvl.every((r) => r.status === 200 || r.j?.code === 'not_enough_tokens'));
-  const mU = (await startA()).j.match;
-  check('with upgrades on, a fight carries the levels as HP / damage multipliers fixed in the snapshot', mU.attacker.level >= 1 && mU.hpMult[0] > 1);
-  await call(A, 'POST', `/api/prime/league/match/${mU.id}/finish`, { inputs: [[0, -1]] });
+  await admin.collection('_superusers').authWithPassword(SU.email, SU.pw);
+  {
+    const U = LEAGUE.upgrades;
+    const pA = await prof(A);
+    // a clean start: no finished season of A counts, its best step is the one set here
+    for (const h of await admin.collection('league_history').getFullList({ filter: `owner = "${A.id}"` })) await admin.collection('league_history').delete(h.id);
+    for (const u of await admin.collection('league_upgrades').getFullList({ filter: `owner = "${A.id}"` })) await admin.collection('league_upgrades').delete(u.id);
+    const setA = (o: Record<string, unknown>) => admin.collection('league_profiles').update(pA.id, { stats: { ...(pA.stats || {}), bestStep: 0 }, ...o });
+    await setA({ tokens: 5000, peak: 0, rp: 0 });
+    const meP = async () => (await call(A, 'GET', '/api/prime/league/me')).j;
+    const up = (fighter = 'ray', o = op()) => call(A, 'POST', '/api/prime/league/upgrade', { fighter, op: o });
+    const m0 = await meP();
+    check(`the league step: КАСТИНГ III = 1 … ЛЕГЕНДА = 22 (${[0, 200, 300, 650, 1900, 4200].map((rp) => LM.stepOf(rp)).join(', ')}); caps every three steps: 1 / 3 / 5 / 7 / 9 / 11 shown`, LM.stepOf(0) === 1 && LM.stepOf(200) === 3 && LM.stepOf(300) === 4 && LM.stepOf(650) === 6 && LM.stepOf(1900) === 13 && LM.stepOf(4200) === 22 && [1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 22].map((st) => LM.levelCap(st) + 1).join() === '1,1,3,3,5,5,7,7,9,9,11,11');
+    check(`/me shows the progression: step 1, cap level 1, the price table ${U.cost.join('/')} (the server's numbers)`, m0.progression?.on === true && m0.progression.step === 1 && m0.progression.cap === 0 && m0.progression.nextStep === 3 && JSON.stringify(m0.progression.cost) === JSON.stringify(U.cost) && m0.progression.maxLevel === 10);
+    const r0 = await up();
+    check('below step 3 nothing opens: 409 rank_locked (need step 3), no charge', r0.status === 409 && r0.j.code === 'rank_locked' && r0.j.need === 3 && (await prof(A)).tokens === 5000);
+    await setA({ peak: 250, rp: 250 });
+    const r1 = await up();
+    const r2 = await up();
+    const r3 = await up();
+    check(`step 3 (КАСТИНГ I): levels 2 and 3 for ${U.cost[0]} + ${U.cost[1]} tokens, the 4th waits for step 6`, r1.j.level === 1 && r2.j.level === 2 && r1.j.cost === U.cost[0] && r2.j.cost === U.cost[1] && r3.status === 409 && r3.j.code === 'rank_locked' && r3.j.need === 6 && (await prof(A)).tokens === 5000 - U.cost[0] - U.cost[1]);
+    await setA({ peak: 650, rp: 650 });
+    const same = op();
+    const t0 = (await prof(A)).tokens;
+    const dup = await Promise.all([0, 1, 2].map(() => up('ray', same)));
+    check(`one request three times at once → one level, one charge (${U.cost[2]})`, dup.filter((r) => r.j?.ok && !r.j.duplicate).length === 1 && dup.every((r) => r.status === 200 || r.j?.code === 'busy') && (await prof(A)).tokens === t0 - U.cost[2]);
+    const t1 = (await prof(A)).tokens;
+    const race = await Promise.all([0, 1, 2, 3, 4, 5].map(() => up('ray')));
+    const won = race.filter((r) => r.status === 200 && r.j.ok && !r.j.duplicate);
+    let lvlRow = (await admin.collection('league_upgrades').getFullList({ filter: `owner = "${A.id}" && fighter = "ray"` }))[0];
+    check(`six different requests racing at level 4 with the cap at 5 (step 6) → exactly one level and one charge; the rest refused (${race.map((r) => r.j?.code ?? r.status).join(',')})`, won.length === 1 && lvlRow.level === 4 && (await prof(A)).tokens === t1 - U.cost[3] && race.every((r) => r.status === 200 || r.j?.code === 'rank_locked' || r.j?.code === 'busy'));
+    // the same race with every level open (ЛЕГЕНДА): each request that wins buys the NEXT level at its own price — no level
+    // is ever paid twice, the balance is exactly the sum of the levels bought
+    await setA({ peak: 4200, rp: 4200 });
+    const t2 = (await prof(A)).tokens;
+    const race2 = await Promise.all([0, 1, 2, 3].map(() => up('ray')));
+    const won2 = race2.filter((r) => r.status === 200 && r.j.ok && !r.j.duplicate);
+    lvlRow = (await admin.collection('league_upgrades').getFullList({ filter: `owner = "${A.id}" && fighter = "ray"` }))[0];
+    const paid2 = U.cost.slice(4, 4 + won2.length).reduce((a, b) => a + b, 0);
+    check(`four requests racing with every level open: ${won2.length} won → level ${lvlRow.level + 1} shown, charged exactly ${paid2} (each level its own price, none twice; ${race2.map((r) => r.j?.code ?? r.status).join(',')})`, won2.length >= 1 && lvlRow.level === 4 + won2.length && (await prof(A)).tokens === t2 - paid2 && race2.every((r) => r.status === 200 || r.j?.code === 'busy') && new Set(won2.map((r) => r.j.level)).size === won2.length);
+    const locks = await admin.collection('league_ledger').getFullList({ filter: `owner = "${A.id}" && reason = "upgrade_lvl"` });
+    check(`every level of a fighter is charged once ever (the ledger's unique upgrade_lvl rows ray:1 … ray:${lvlRow.level})`, locks.map((l: any) => l.ref).sort().join() === Array.from({ length: lvlRow.level }, (_, i) => 'ray:' + (i + 1)).sort().join());
+    const boughtLevels = lvlRow.level;
+    // a finished season's peak counts too (an account from before 2.8: no stats.bestStep)
+    await setA({ peak: 0, rp: 0 });
+    await admin.collection('league_history').create({ owner: A.id, season: 1, rp: 1100, peak: 1900, rank: 'headliner', games: 10, wins: 6, losses: 4, draws: 0, air: 100 });
+    const mH = await meP();
+    check('the best step of all seasons counts (a past season at ХЕДЛАЙНЕР III = step 13 → level 9 open), a soft reset takes nothing away', mH.progression.step === 13 && mH.progression.cap === 8 && mH.upgrades.ray === boughtLevels);
+    await setA({ tokens: 10, peak: 4200, rp: 4200 });
+    const rT = await up();
+    check('not enough PRIME TOKENS: 409 not_enough_tokens with the price, nothing written', rT.status === 409 && rT.j.code === 'not_enough_tokens' && rT.j.cost === U.cost[boughtLevels] && (await prof(A)).tokens === 10 && (await admin.collection('league_upgrades').getFullList({ filter: `owner = "${A.id}" && fighter = "ray"` }))[0].level === boughtLevels);
+    await admin.collection('league_upgrades').update(lvlRow.id, { level: U.maxLevel });
+    await setA({ tokens: 5000 });
+    const rM = await up();
+    check('level 11 is the top: 409 max_level, no charge', rM.status === 409 && rM.j.code === 'max_level' && (await prof(A)).tokens === 5000);
+    const rN = await up('flint');
+    const rX = await up('zz9');
+    check('a fighter the account does not own, or no fighter at all: refused (fighter_not_owned / invalid_fighter)', rN.status === 400 && rN.j.code === 'fighter_not_owned' && rX.status === 400 && rX.j.code === 'invalid_fighter');
+    const mU = (await startA()).j.match;
+    check('PvP is equal: a league fight with ray at level 11 carries level 0 and ×1 on both sides (the levels are PvE only)', mU.attacker.level === 0 && mU.defender.level === 0 && mU.hpMult.join() === '1,1' && mU.dmgMult.join() === '1,1');
+    await call(A, 'POST', `/api/prime/league/match/${mU.id}/finish`, { inputs: [[0, -1]] });
+    const spent = (await admin.collection('league_ledger').getFullList({ filter: `owner = "${A.id}" && reason = "upgrade"` })).reduce((t: number, l: any) => t + l.delta, 0);
+    check(`the ledger holds every charge: ${-spent} tokens for ${boughtLevels} levels = ${U.cost.slice(0, boughtLevels).join(' + ')}`, -spent === U.cost.slice(0, boughtLevels).reduce((a, b) => a + b, 0));
+  }
   // hotfix: with PRIME_LEAGUE_TOKENS off a passed challenge promotes but pays nothing and writes no ledger row
   await restart({ PRIME_LEAGUE_TOKENS: '' });
   await admin.collection('_superusers').authWithPassword(SU.email, SU.pw);

@@ -182,6 +182,20 @@ export const CARDS: Record<CardId, CardDef> = {
     exclusive: 'ace',
     heavy: true,
   },
+  // Beta 2.8 — PIRATE BROADCAST: FLINT's signature — a backflip, a musket round, then a deck cannon's broadside
+  broadside: {
+    id: 'broadside',
+    name: 'BROADSIDE',
+    cost: 4,
+    role: 'Фирменная',
+    short: 'Бортовой залп',
+    desc: `БОРТОВОЙ ЗАЛП. Флинт делает сальто назад (до ${ru(T.broadside.flipDistance)} м) и с приземления стреляет из мушкета — ${T.broadside.musket.damage} урона. Рядом с ним на палубе появляется пушка: ${ru(T.broadside.aim)} с она наводится на соперника с упреждением и даёт залп — ${T.broadside.cannon.damage} урона и толчок. Пушка — не укрытие и не преграда: после выстрела она исчезает. Оглушение до залпа отменяет выстрел пушки.`,
+    counter: 'Стойку и сальто видно заранее. Ядро летит с упреждением: DASH в последний момент, SHIELD или укрытие. Оглушите Флинта, пока пушка наводится, — залпа не будет.',
+    color: '#e8b04a',
+    color2: '#2a0e14',
+    exclusive: 'flint',
+    heavy: true,
+  },
   // Alpha 1.3.2: boss-only card (Victor Vale). Not in any collection or player deck.
   directors_cut: {
     id: 'directors_cut',
@@ -540,7 +554,7 @@ export const COMBOS: ComboDef[] = [
     role: 'attack',
     name: 'SUPERSTAR MOVE',
     first: ['overdrive'],
-    second: ['adrenaline', 'knockout', 'system_overload', 'charged_shot', 'bank_shot', 'false_start', 'bat_bite', 'twelfth_strike', 'main_event'],
+    second: ['adrenaline', 'knockout', 'system_overload', 'charged_shot', 'bank_shot', 'false_start', 'bat_bite', 'twelfth_strike', 'main_event', 'broadside'],
     rating: 18,
     desc: `OVERDRIVE → фирменная карта: фирменный приём усиливается на ${pct(CT.superstarMult)}.`,
     bonus: `фирменный приём +${pct(CT.superstarMult)}`,
@@ -929,6 +943,12 @@ export const PASSIVES: Record<PassiveId, PassiveDef> = {
     id: 'star_turn',
     name: 'STAR TURN',
     desc: `Звёздный выход. ${PT.star_turn.every} попадания подряд из GOLDEN ACE — и следующий выстрел Айза звёздный: +${pct(PT.star_turn.mult)} урона. Промах, уклонение соперника или блок щитом сбрасывают серию.`,
+  },
+  // Beta 2.8 — FLINT
+  primed_powder: {
+    id: 'primed_powder',
+    name: 'PRIMED POWDER',
+    desc: `Сухой порох. Если Флинт ${ru(PT.primed_powder.rest)} с не стрелял из мушкета (рывок, карта, оглушение, соперник далеко — или первый выстрел боя), следующий обычный выстрел заряжен двойной меркой пороха: +${pct(PT.primed_powder.mult)} урона.`,
   },
 };
 

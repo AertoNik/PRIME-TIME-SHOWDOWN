@@ -32,6 +32,7 @@ import type { CachedFighter, ModelCache, RigCopy } from './ModelCache';
 import { LOOKS } from '../config/looks';
 import { NightFX } from './NightFX';
 import { ClockFX } from './ClockFX';
+import { BroadsideFX } from './BroadsideFX';
 import type { Renderer } from './Renderer';
 import { glowTexture, shadowTexture, streakTexture, teamRingTexture } from './textures';
 import type { FighterFX, VFX } from './VFX';
@@ -146,6 +147,9 @@ export class BattleView {
   private after: AfterImages;
   /** Alpha 1.9.7: CRAX's TWELFTH STRIKE dial and his victory gears. */
   private clock: ClockFX;
+  private broadside: BroadsideFX;
+  /** Beta 2.8: FLINT fired his victory salute (the game plays the report). */
+  onSalute: (() => void) | null = null;
   /** Alpha 1.7: the variant of each side's cane strike in progress (for its slash arc). */
   private strikeVar: [number, number] = [0, 0];
 
@@ -161,6 +165,8 @@ export class BattleView {
     this.night = new NightFX(this.root);
     this.after = new AfterImages(this.models, this.root);
     this.clock = new ClockFX(this.root);
+    // Beta 2.8: FLINT's BROADSIDE cannon (one per corner, reused)
+    this.broadside = new BroadsideFX(this.root, this.vfx, this.cam);
     const coreGeo = new SphereGeometry(1, 12, 8);
     const streakGeo = new PlaneGeometry(1, 1);
     streakGeo.translate(0, -0.5, 0); // head at origin, tail along -Y
@@ -280,6 +286,14 @@ export class BattleView {
             this.cam.addTrauma(0.3);
           }
         },
+        onSalute: () => {
+          // Beta 2.8 — FLINT's victory shot into the sky: a powder bloom at the muzzle, a plume of smoke going up
+          const mz = slot.model.rig.muzzles[0].getWorldPosition(_v);
+          this.vfx.flash(mz.x, mz.y, mz.z, _c.set(0xffb04a), 0.5, 2.6, 0.18, 2.6);
+          this.vfx.burst(mz.x, mz.y, mz.z, _c.set(0xffc070), 12, 4, 0.12, 0.4, 2.4, -2, 4);
+          this.vfx.powderSmoke(mz, 0, 0, 6, 1.1);
+          this.onSalute?.();
+        },
         onFlourish: (heavy) => {
           const p = slot.pos;
           // Alpha 1.9.7: CRAX's victory flourish showers gold gears
@@ -357,6 +371,7 @@ export class BattleView {
     this.cards.reset();
     this.night.reset();
     this.clock.reset();
+    this.broadside.reset();
     this.slots = [];
     this.match = null;
     // (the menus' showcase looks at the set from the usual end again)
@@ -461,6 +476,8 @@ export class BattleView {
     this.night.update(dt, luc, (side) => this.slots[side].pos);
     // Alpha 1.9.7: CRAX's clock dial follows him
     this.clock.update(dt, (side) => this.slots[side].pos);
+    // Beta 2.8: FLINT's cannon rises, follows the simulation's barrel, fires and sinks
+    this.broadside.update(dt, m);
     // Alpha 1.6.1 SECOND TAKE: the replay ghosts appear, raise the weapon, fire and fade
     for (const [id, e] of this.echoes) {
       e.age += dt;
@@ -545,13 +562,14 @@ export class BattleView {
     inp.cutStage = f.action.kind === 'cut' ? f.action.stage : null;
     inp.actionT = 't' in f.action ? f.action.t : 0;
     inp.actionTotal = 'total' in f.action ? f.action.total : 1;
-    if (f.action.kind === 'rush' || f.action.kind === 'dash' || f.action.kind === 'feint' || f.action.kind === 'rewind' || f.action.kind === 'bite') {
+    if (f.action.kind === 'rush' || f.action.kind === 'dash' || f.action.kind === 'feint' || f.action.kind === 'rewind' || f.action.kind === 'bite' || f.action.kind === 'broadside') {
       inp.dashX = f.action.dirX;
       inp.dashZ = f.action.dirZ;
     }
     // Alpha 1.7: Lucien's cane mode and the BAT BITE stage
     inp.melee = f.caneStrike;
     inp.biteStage = f.action.kind === 'bite' ? f.action.stage : null;
+    inp.broadStage = f.action.kind === 'broadside' ? f.action.stage : null;
     inp.reading = f.feint > 0;
     inp.fireIn = f.wantFire && !f.ko ? f.fireTimer : -1;
     inp.zap = f.zap > 0;
@@ -709,7 +727,8 @@ export class BattleView {
     v.id = p.id;
     v.group.visible = true;
     const muzzle = s.model.rig.muzzles[0].getWorldPosition(_v);
-    v.y = Math.max(0.7, Math.min(1.5, muzzle.y));
+    // (Beta 2.8: the BROADSIDE cannonball leaves the deck cannon's muzzle, low)
+    v.y = p.broadside === 2 ? 0.72 : Math.max(0.7, Math.min(1.5, muzzle.y));
     const accent = s.accent;
     const enemy = p.owner !== this.me;
     // Per-weapon tracer identity: thin pistol needles, short hot pellets,
@@ -745,6 +764,21 @@ export class BattleView {
         v.streakWidth = 0.26;
         break;
       case 'power':
+        // Beta 2.8 — FLINT's BROADSIDE: the musket round (a fat orange ball), the cannonball (a big red-hot shot)
+        if (p.broadside === 2) {
+          r = 0.3;
+          elong = 1;
+          v.streakLen = 3.4;
+          v.streakWidth = 0.72;
+          break;
+        }
+        if (p.broadside === 1) {
+          r = 0.17;
+          elong = 1.4;
+          v.streakLen = 2.6;
+          v.streakWidth = 0.42;
+          break;
+        }
         if (p.weapon === 'pulse_rifle') {
           // CHARGED SHOT: a long white-hot rail beam
           r = 0.18;
@@ -820,6 +854,13 @@ export class BattleView {
         elong = 3.6;
         v.streakLen = 1.6;
         v.streakWidth = 0.14;
+        if (p.weapon === 'musket') {
+          // Beta 2.8 — FLINT's musket ball: a round glowing lead ball with a short warm tracer (a primed one: bigger)
+          r = p.crit ? 0.13 : 0.11;
+          elong = 1.25;
+          v.streakLen = p.crit ? 2.0 : 1.5;
+          v.streakWidth = p.crit ? 0.24 : 0.17;
+        }
         if (p.weapon === 'cane') {
           // Alpha 1.7 — Lucien's bolt: a fat crimson drop of energy with a short pulsing wake
           r = 0.13;
@@ -844,6 +885,8 @@ export class BattleView {
         v.streakLen *= 1.35;
       } else _c.set(0xfff0c8).lerp(accent, 0.12);
     }
+    // Beta 2.8 — FLINT: warm powder-orange balls; the BROADSIDE cannonball glows red-hot
+    if (p.weapon === 'musket') _c.set(p.broadside === 2 ? 0xff6a1a : 0xffb04a).lerp(accent, 0.1);
     if (p.electric) _c.set(0xffe14d);
     // Alpha 1.6: card shots wear their card's colour
     if (p.kind === 'split') _c.set(0x7cff6b);
@@ -902,6 +945,11 @@ export class BattleView {
       this.vfx.sparks.spawn(x, v.y, z, 0, 0.05, 0, 0.32, 0.22, 0, rng.chance(0.5) ? _c.set(0x7ff6ff) : _c.set(0xc08cff), 2, 0, 0);
     }
     if (p.echo && rng.chance(0.5)) this.vfx.sparks.spawn(x, v.y, z, -p.vx * 0.04, 0.1, -p.vz * 0.04, 0.25, 0.18, 0.02, _c.set(0xc08cff), 2.2, 1, 0);
+    // Beta 2.8: the BROADSIDE cannonball trails black-powder smoke and embers
+    if (p.broadside === 2) {
+      if (rng.chance(0.55)) this.vfx.soft.spawn(x, v.y, z, -p.vx * 0.03 + rng.range(-0.2, 0.2), rng.range(0.2, 0.5), -p.vz * 0.03 + rng.range(-0.2, 0.2), rng.range(0.6, 0.9), 0.3, 0.9, _c.set(rng.chance(0.5) ? 0xb8b0a4 : 0xd8d2c6), 1, 2, -0.3);
+      if (rng.chance(0.6)) this.vfx.sparks.spawn(x, v.y, z, -p.vx * 0.06 + rng.range(-0.6, 0.6), rng.range(-0.2, 0.6), -p.vz * 0.06 + rng.range(-0.6, 0.6), 0.3, 0.2, 0.02, _c.set(0xffa040), 2.4, 2, 0);
+    }
     // Alpha 1.7: crimson and violet motes shed by Lucien's bolts
     if (p.weapon === 'cane' && p.kind === 'auto' && rng.chance(0.35)) {
       this.vfx.sparks.spawn(x, v.y, z, -p.vx * 0.03 + rng.range(-0.3, 0.3), rng.range(0, 0.5), -p.vz * 0.03 + rng.range(-0.3, 0.3), 0.3, 0.16, 0.01, rng.chance(0.5) ? _c.set(0xff4d6d) : _c.set(0x9b4dff), 2.2, 1, 0);
@@ -953,7 +1001,7 @@ export class BattleView {
         s.model.anim.fire(e.muzzle, heavy);
         const mz = s.model.rig.muzzles[e.muzzle] ?? s.model.rig.muzzles[0];
         mz.getWorldPosition(_v);
-        this.vfx.muzzleFor(e.weapon, _v, e.dx, e.dz, s.accent, heavy);
+        this.vfx.muzzleFor(e.weapon, _v, e.dx, e.dz, s.accent, heavy, e.primed === true);
         // Beta 2.7.5: ACE's MAIN EVENT — a gold flare and a spray of gold glints at the muzzle (looks only; the shot, its
         // moment and its damage are the simulation's)
         if (s.model.anim.lastFireMain) {
@@ -1232,6 +1280,10 @@ export class BattleView {
         else if (e.outcome === 'blocked') this.vfx.burst(e.x, 1.1, e.z, _c.set(0xffd0d8), 8, 4, 0.1, 0.25, 2.4);
         break;
       }
+      case 'broadside':
+        // Beta 2.8 — FLINT's BROADSIDE: the cannon (the backflip is the animator's; the shots are ordinary shot events)
+        this.broadside.onEvent(e, this.slots[e.side].accent);
+        break;
       case 'bite': {
         const s = this.slots[e.side];
         if (e.what === 'rush') {

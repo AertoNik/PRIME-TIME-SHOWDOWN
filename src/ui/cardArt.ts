@@ -37,6 +37,7 @@ export const CARD_ART: Readonly<Partial<Record<CardId, string>>> = {
   bat_bite: 'bat_bite',
   twelfth_strike: 'twelfth_strike',
   main_event: 'main_event',
+  broadside: 'broadside',
   spotlight_tag: 'spotlight_tag',
   split_shot: 'split_shot',
   rebound_disc: 'rebound_disc',

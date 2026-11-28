@@ -38,10 +38,11 @@ check(`the game and the server carry one SIM_VERSION (${SIM_VERSION}; 1.9.7 chan
 const fightCosts = (Object.keys(FIGHTERS) as FighterId[]).reduce((t, f) => t + (FIGHTERS[f].contract?.cost ?? 0), 0);
 const fightPrices = (Object.keys(CARDS) as CardId[]).reduce((t, c) => t + (CARDS[c].shop?.price ?? 0), 0);
 // (1.9.6: 6 000 $ contracts, 6 850 $ cards; Alpha 1.9.8 adds ACE's contract 1 850 $ and SHOWTIME 300 + MAGNET PULL 400 + SAFE CUT 350 $)
-check('the BASE prices in the fight files are those of 1.9.6 plus the 1.9.8 additions (7 850 $ contracts, 7 900 $ cards) — the career prices them by tier on top', fightCosts === 6000 + 1850 && fightPrices === 6850 + 1050);
+// (Beta 2.8: + FLINT's contract 1 700 $ base, level 5 → 5 450 $ in the career — docs/BETA_2_8_DEVELOPMENT_REPORT.md)
+check('the BASE prices in the fight files are those of 1.9.6 plus the 1.9.8 additions plus FLINT (9 550 $ contracts, 7 900 $ cards) — the career prices them by tier on top', fightCosts === 6000 + 1850 + 1700 && fightPrices === 6850 + 1050);
 const sink = careerSink();
 // (1.9.6: 29 050 $ for 5 contracts and 15 cards; 1.9.8: + ACE 5 900 $ + the three cards 1 900 $)
-check(`the career's prices: ${sink.contracts} $ contracts + ${sink.cards} $ cards = ${sink.total} $ (Alpha 1.9.5: 12 850 $; 1.9.6: 29 050 $)`, sink.total === 29050 + 5900 + 1900 && sink.contractCount === 6 && sink.cardCount === 18);
+check(`the career's prices: ${sink.contracts} $ contracts + ${sink.cards} $ cards = ${sink.total} $ (Alpha 1.9.5: 12 850 $; 1.9.6: 29 050 $; Beta 2.8: + FLINT 5 450 $)`, sink.total === 29050 + 5900 + 1900 + 5450 && sink.contractCount === 7 && sink.cardCount === 18 && contractCost('flint') === 5450);
 check('a comfortable start: the first contract (500 $) and the five level-2 cards (250–300 $) cost what they did', contractCost('bruno') === 500 && (Object.keys(CARDS) as CardId[]).filter((c) => CARDS[c].shop?.level === 2).every((c) => cardPrice(c) === CARDS[c].shop!.price));
 check('the price curve only rises with the unlock level (×1 → ×1.5 → ×2.2 → ×3.2), so a later item costs more than an earlier one', PRICE_TIER[2] === 1 && PRICE_TIER[2] < PRICE_TIER[3] && PRICE_TIER[3] < PRICE_TIER[4] && PRICE_TIER[4] < PRICE_TIER[5] && contractCost('nika') < contractCost('vega') && contractCost('vega') < contractCost('kai') && contractCost('kai') < contractCost('rina') && contractCost('rina') < contractCost('ace'));
 // Beta 2.5.5 (the owner's brief «PROGRESSION, ECONOMY & PERFORMANCE»; docs/BETA_2_5_5_ECONOMY_REPORT.md): a fight pays
@@ -76,7 +77,7 @@ const gapCap = Math.ceil(dearest / proWin);
 check(`a save for one item is never longer than earning the dearest one (${dearest} $) with «Профи» wins alone: at most ${Math.max(nb.maxGap, rg.maxGap, ac.maxGap)} fights between two purchases (≤ ${gapCap})`, nb.maxGap <= gapCap && rg.maxGap <= gapCap && ac.maxGap <= gapCap);
 // (1.9.8: 24 purchases — 6 contracts, 18 cards; «the last 5» are the last five of them)
 const nBuys = rg.buys.length;
-check(`progress is felt from the start: the first purchase in fight ${rg.buys[0]}, the first 10 within the first tenth of the career (fight ${rg.buys[9]} of ${rg.at.everything}); the last 5 spread over ${rg.buys[nBuys - 1] - rg.buys[nBuys - 6]} fights`, nBuys === 24 && rg.buys[0] <= 3 && rg.buys[9] <= (rg.at.everything ?? 0) * 0.1 && rg.buys[nBuys - 1] - rg.buys[nBuys - 6] >= 10);
+check(`progress is felt from the start: the first purchase in fight ${rg.buys[0]}, the first 10 within the first tenth of the career (fight ${rg.buys[9]} of ${rg.at.everything}); the last 5 spread over ${rg.buys[nBuys - 1] - rg.buys[nBuys - 6]} fights`, nBuys === 25 && rg.buys[0] <= 3 && rg.buys[9] <= (rg.at.everything ?? 0) * 0.1 && rg.buys[nBuys - 1] - rg.buys[nBuys - 6] >= 10);
 const slowNb = (nb.at.everything ?? 999) / (nb0.at.everything ?? 1);
 const slowRg = (rg.at.everything ?? 999) / (rg0.at.everything ?? 1);
 check(`a beginner is slowed down no more than a skilled player against Beta 2.5 (×${slowNb.toFixed(2)} vs ×${slowRg.toFixed(2)} fights to everything)`, slowNb <= slowRg);
@@ -163,6 +164,23 @@ console.log('\n— PRIME LEAGUE: эфирные очки, дорожка, жет
   check('the exchange gives looks only (cosmetic slots; no fighter, no card, no level)', ex.every((x) => ['cardStyle', 'broadcastFrame', 'dashFx', 'victoryFx', 'title'].includes(COSMETICS[x.item].slot)));
   // (Beta 2.5.5: the collection's «how to get it» names the exchange price — it must say what the server charges)
   check(`the collection tells the server's prices: ${ex.map((x) => `${x.item} ${x.tokens}`).join(', ')}`, ex.every((x) => (COSMETICS[x.item].howTo ?? '').replace(/\s/g, '').includes(`${x.tokens}PRIMETOKENS`)));
+}
+
+// ------------------------------------------------------------------ Beta 2.8 FIGHTER PROGRESSION
+console.log('\n— Прокачка бойцов 1–11 (Beta 2.8): цены по доходу PRIME TOKENS');
+{
+  const U = LEAGUE.upgrades;
+  const sum = (to: number) => U.cost.slice(0, to - 1).reduce((a, b) => a + b, 0);
+  const inc = Object.fromEntries(['newbie', 'regular', 'active', 'grinder'].map((id) => [id, runLeague(A(id), { id: 'x', ru: '' })])) as Record<string, ReturnType<typeof runLeague>>;
+  const wk = runLeague(A('newbie'), { id: 'x', ru: '' }, 7).tokens.total;
+  const roster = Object.keys(FIGHTERS).length;
+  check(`the table is the rule of league.config.ts (round to 5 of 25 × 1.32^l): ${U.cost.join(' ')}`, U.cost.every((c, l) => c === Math.round((25 * Math.pow(1.32, l)) / 5) * 5) && U.cost.length === U.maxLevel);
+  check(`the first level within a newbie's first week of the league (${U.cost[0]} ≤ ${wk} tokens)`, U.cost[0] <= wk);
+  check(`one fighter to level 7 in at most half a regular player's season (${sum(7)} ≤ ${inc.regular.tokens.total / 2})`, sum(7) <= inc.regular.tokens.total / 2);
+  check(`one fighter to level 11 ≈ 35–50 % of an active player's season (${sum(11)} of ${inc.active.tokens.total}: ${Math.round((sum(11) / inc.active.tokens.total) * 100)} %)`, sum(11) >= 0.35 * inc.active.tokens.total && sum(11) <= 0.5 * inc.active.tokens.total);
+  check(`the whole roster (${roster} fighters) to 11 is a long goal: ${((roster * sum(11)) / inc.grinder.tokens.total).toFixed(1)} seasons of the most active player (≥ 1.5)`, (roster * sum(11)) / inc.grinder.tokens.total >= 1.5);
+  check('the exchange keeps its room: a regular player who takes one fighter to 7 still has ≥ half a season of tokens for it', inc.regular.tokens.total - sum(7) >= inc.regular.tokens.total / 2);
+  check(`levels are small and PvE only: level 11 = +${Math.round(U.hpPerLevel * U.maxLevel * 100)} % HP and damage; caps every three league steps (3 / 6 / 9 / 12 / 15 → 3 / 5 / 7 / 9 / 11)`, U.hpPerLevel * U.maxLevel <= 0.04 + 1e-9 && U.dmgPerLevel * U.maxLevel <= 0.04 + 1e-9 && JSON.stringify(U.capSteps) === JSON.stringify([[15, 10], [12, 8], [9, 6], [6, 4], [3, 2], [1, 0]]));
 }
 
 // ------------------------------------------------------------------ the currencies stay apart

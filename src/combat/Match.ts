@@ -21,7 +21,7 @@ import type { CardFailReason, Decoy, MatchEvent, MatchPhase, MatchResultData, Pr
 import { dm } from '../core/dmath';
 
 /** Cards that need the fighter's body free (no charge, rush or recovery running); a DASH-like move defers them. */
-const NEEDS_BODY = new Set<CardId>(['dash', 'power_shot', 'knockout', 'charged_shot', 'directors_cut', 'bank_shot', 'false_start', 'split_shot', 'rebound_disc', 'backtrack', 'bat_bite', 'main_event']);
+const NEEDS_BODY = new Set<CardId>(['dash', 'power_shot', 'knockout', 'charged_shot', 'directors_cut', 'bank_shot', 'false_start', 'split_shot', 'rebound_disc', 'backtrack', 'bat_bite', 'main_event', 'broadside']);
 const tmpClamp: ClampResult = { x: 0, z: 0, hit: false, nx: 0, nz: 0 };
 
 export interface MatchConfig {
@@ -66,8 +66,10 @@ export interface MatchMods {
   rivalEnergyMult?: number;
   /** Player starts with this fraction of max HP (Survival carry-over). */
   playerHpFrac?: number;
-  /** Player outgoing damage multiplier (Survival POWER SURGE). */
+  /** Player outgoing damage multiplier (Survival POWER SURGE; Beta 2.8: × the fighter's level in PvE). */
   playerDmgMult?: number;
+  /** Beta 2.8 — FIGHTER PROGRESSION: the player's max HP multiplier from the fighter's level (PvE only; never in a league or LIVE fight). */
+  playerHpMult?: number;
   /** Rival HP / damage multipliers on top of the difficulty (Survival waves). */
   rivalHpMult?: number;
   rivalDmgMult?: number;
@@ -153,7 +155,7 @@ export class Match implements BroadcastHost {
 
     const lvHp = lg?.hpMult ?? [1, 1];
     const lvDmg = lg?.dmgMult ?? [1, 1];
-    const player = new FighterSim(0, pDef, pDef.name, pDef.look, lvHp[0], (mods.playerDmgMult ?? 1) * lvDmg[0], MATCH.fighterRadius);
+    const player = new FighterSim(0, pDef, pDef.name, pDef.look, lvHp[0] * (mods.playerHpMult ?? 1), (mods.playerDmgMult ?? 1) * lvDmg[0], MATCH.fighterRadius);
     const enemy = new FighterSim(1, eDef, this.rival.name, this.rival.look, d.hpMult * (mods.rivalHpMult ?? 1) * lvHp[1], d.dmgMult * (mods.rivalDmgMult ?? 1) * lvDmg[1], MATCH.fighterRadius);
     if (mods.playerHpFrac !== undefined) {
       player.hp = Math.max(1, Math.round(player.maxHp * Math.min(1, Math.max(0, mods.playerHpFrac))));

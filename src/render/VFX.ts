@@ -1451,8 +1451,44 @@ export class VFX {
     this.pumpkinRain.spawn(x, y, z, count);
   }
 
+  /**
+   * Beta 2.8 — black-powder smoke (FLINT's musket, the BROADSIDE cannon): `n` soft grey-white puffs blown along dx/dz
+   * from p, rising and spreading as they drift (`size` scales them; a cannon's cloud is bigger).
+   */
+  powderSmoke(p: Vector3, dx: number, dz: number, n: number, size = 1): void {
+    for (let i = 0; i < n; i++) {
+      const sp = rng.range(0.6, 1.8) * size;
+      this.soft.spawn(
+        p.x + dx * 0.15 * i,
+        p.y + rng.range(-0.04, 0.06),
+        p.z + dz * 0.15 * i,
+        dx * sp + rng.range(-0.35, 0.35),
+        rng.range(0.25, 0.75),
+        dz * sp + rng.range(-0.35, 0.35),
+        rng.range(0.9, 1.4),
+        0.32 * size,
+        1.15 * size,
+        _c.set(i % 2 ? 0xc9c4ba : 0xe6e1d6),
+        1,
+        2.2,
+        -0.35,
+      );
+    }
+  }
+
   /** Weapon-specific muzzle flash: crisp pistol pop, shotgun blast, rapid carbine flicker. */
-  muzzleFor(weapon: WeaponType, p: Vector3, dx: number, dz: number, color: Color, heavy: boolean): void {
+  muzzleFor(weapon: WeaponType, p: Vector3, dx: number, dz: number, color: Color, heavy: boolean, primed = false): void {
+    if (weapon === 'musket') {
+      // Beta 2.8 — FLINT: a black-powder shot — a hot orange-gold bloom, a spit of sparks, a white cloud of smoke that
+      // drifts and rises (a PRIMED POWDER shot and a card shot: a bigger bloom, a ring and more smoke)
+      const big = heavy || primed;
+      this.flashes.spawn(p.x, p.y, p.z, _c.set(0xffb04a), big ? 3.4 : 2.8, big ? 0.62 : 0.45, big ? 1.5 : 1.0, 0.07);
+      this.glows.spawn(p.x, p.y, p.z, _c.set(0xfff0c0), big ? 2.2 : 1.6, 0.4, big ? 1.4 : 1.0, 0.08);
+      this.cone(p.x, p.y, p.z, dx, dz, _c.set(0xffa040), big ? 12 : 7, 10, 0.3, 0.1, 2.4);
+      if (big) this.rings.spawn(p.x, p.y, p.z, _c.set(0xffc060), 2, 0.2, 1.2, 0.2, false);
+      this.powderSmoke(p, dx, dz, big ? 6 : 4, big ? 1.15 : 0.9);
+      return;
+    }
     if (heavy) {
       this.muzzle(p, dx, dz, color, true, weapon === 'boom_cannon');
       this.raysPool.spawn(p.x, p.y, p.z, color, 1.6, 0.6, 2.2, 0.18, 4);
@@ -1574,6 +1610,12 @@ export class VFX {
       case 'stinger':
         this.flashes.spawn(x, y, z, color, 2.2, 0.3, 0.8, 0.06, 2);
         this.burst(x, y, z, _c.set(0xffe3c2), 5, 5, 0.1, 0.24, 2.4);
+        break;
+      case 'musket':
+        // Beta 2.8 — FLINT's lead ball: a hot orange flash, a shower of sparks and a little puff of dust
+        this.flashes.spawn(x, y, z, _c.set(0xffb04a), 2.6, 0.45, 1.15, 0.08, 2);
+        this.burst(x, y, z, _c.set(0xffc070), 8, 6, 0.12, 0.3, 2.4, 3);
+        this.soft.spawn(x, y, z, rng.range(-0.3, 0.3), rng.range(0.3, 0.7), rng.range(-0.3, 0.3), 0.7, 0.2, 0.6, _c.set(0xb8b0a4), 1, 2, -0.2);
         break;
       case 'revolver':
         // Alpha 1.9.8 — ACE: a bright white-gold spark of impact

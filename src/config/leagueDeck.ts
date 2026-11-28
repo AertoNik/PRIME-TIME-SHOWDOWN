@@ -18,7 +18,9 @@ import type { CardId, FighterId } from './types';
  * MAGNET PULL, SAFE CUT. Admitting those would change how the league's AI weighs them, i.e. the fight and SIM_VERSION:
  * a decision for a later update, not this patch.
  */
-export const LEAGUE_DECK_KIND: Partial<Record<CardId, CardKind>> = { ...CARD_KIND, main_event: 'attack' };
+// (Beta 2.8: FLINT's BROADSIDE the same way — an «attack» for the deck rule and SMART DEFENSE; in the fight a card
+// without a kind already weighs as an attack, so the engine stays the locked one)
+export const LEAGUE_DECK_KIND: Partial<Record<CardId, CardKind>> = { ...CARD_KIND, main_event: 'attack', broadside: 'attack' };
 
 export const isLeagueCard = (c: CardId): boolean => !!LEAGUE_DECK_KIND[c];
 

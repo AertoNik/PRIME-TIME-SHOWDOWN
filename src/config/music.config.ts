@@ -24,7 +24,9 @@ export type MusicId =
   | 'prime_menu_winter'
   | 'winter_arena'
   // Alpha 1.9.8 — NEON NEWSROOM (the owner's song)
-  | 'neon_newsroom';
+  | 'neon_newsroom'
+  // Beta 2.8 — PIRATE BROADCAST (the owner's song)
+  | 'pirate_broadcast';
 
 export interface MusicTrackDef {
   /** Path under public/ (relative, so it works from any sub-path of GitHub Pages). */
@@ -55,6 +57,10 @@ export const MUSIC_TRACKS: Record<MusicId, MusicTrackDef> = {
   // Alpha 1.9.8: the same BS.1770-4 meter (it reproduces haunted_arena, prime_menu_halloween and winter_arena above to
   // 0.01 LU) — 92.5 s, 192 kbit/s, 44.1 kHz stereo (docs/ALPHA_1_9_8_WORKLOG.md)
   neon_newsroom: { file: 'audio/music/neon_newsroom.mp3', lufs: -11.51, phone: -13.28, role: 'battle' },
+  // Beta 2.8: the owner's song for PIRATE BROADCAST — 92.6 s, 192 kbit/s, 44.1 kHz stereo; measured with
+  // scripts/music-loudness.mjs (decoded at 48 kHz, the ITU 48 kHz K-weighting, gated), which reproduces neon_newsroom,
+  // haunted_arena and winter_arena above to 0.01 LU (docs/BETA_2_8_WORKLOG.md)
+  pirate_broadcast: { file: 'audio/music/pirate_broadcast.mp3', lufs: -11.6, phone: -13.16, role: 'battle' },
 };
 
 /**
@@ -84,6 +90,8 @@ export const ARENA_MUSIC: Record<ArenaId, MusicId> = {
   holiday: 'winter_arena',
   // Alpha 1.9.8: the newsroom's own song, only there
   newsroom: 'neon_newsroom',
+  // Beta 2.8: the pirate ship's own song, only there
+  pirate: 'pirate_broadcast',
 };
 
 const dB = (v: number) => Math.pow(10, v / 20);

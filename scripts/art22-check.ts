@@ -73,7 +73,12 @@ const older = all.filter(([, , e]) => !e.src.startsWith(`${DIR}/`) && !e.src.sta
 const groups = [...new Set(older.map(([g]) => g))].sort();
 const canon = JSON.stringify(groups.map((g) => [g, older.filter(([gg]) => gg === g).map(([, i, e]) => [i, e.src, e.sha256, Object.keys(e.out).sort().map((k) => [k, e.out[k].sha256])] as const).sort((a, b) => (a[0] < b[0] ? -1 : 1))]));
 check(`the 87 earlier icon entries are exactly as Beta 2.1 published them (fingerprint 06f9576d…; ${older.length} entries)`, older.length === 87 && crypto.createHash('sha256').update(canon).digest('hex') === '06f9576d0f544523e9df80e75a2dce3458d11048ac5b7b53d9dbfd61dbd1b14c');
-check('the 1.9.9 cards and arena previews are untouched (fingerprint 9d3ab0a8…)', crypto.createHash('sha256').update(JSON.stringify([manifest.cards, manifest.arenas])).digest('hex') === '9d3ab0a82d280c676c8966ca62f77a905e14bab8f7c1f559a66ba5c11ae61d72');
+// (Beta 2.8 adds BROADSIDE's card and PIRATE BROADCAST's preview — the 1.9.9 entries stay byte for byte)
+{
+  const { broadside: _b, ...cards199 } = manifest.cards as Record<string, unknown>;
+  const { pirate: _p, ...arenas199 } = manifest.arenas as Record<string, unknown>;
+  check('the 1.9.9 cards and arena previews are untouched (fingerprint 9d3ab0a8…; Beta 2.8 only adds broadside and pirate)', crypto.createHash('sha256').update(JSON.stringify([cards199, arenas199])).digest('hex') === '9d3ab0a82d280c676c8966ca62f77a905e14bab8f7c1f559a66ba5c11ae61d72' && !!_b && !!_p);
+}
 check('the mode icons «Карьера» and «PRIME LEAGUE» keep their Beta 2.0 pictures', manifest.icons.modes.career.src.endsWith('career_mode_emblem.png') && manifest.icons.modes.league.src.endsWith('league_mode_emblem.png') && Object.keys(manifest.icons.modes).slice(0, 2).join() === 'career,league' /* Beta 2.3 appends the five modes' own */);
 
 // ------------------------------------------------------------- the mapping (real ids only)

@@ -373,6 +373,17 @@ export class AudioSystem {
   shoot(weapon: WeaponType, heavy: boolean, enemy: boolean): void {
     if (!this.throttle('shoot' + weapon + enemy, heavy ? 0 : 45)) return;
     const v = enemy ? 0.7 : 1;
+    if (weapon === 'musket') {
+      // Beta 2.8 — FLINT's flintlock: the click of the flint, a short hiss of the pan, then the black-powder report — a
+      // hard crack over a deep round boom with a rolling tail (a card shot: deeper and longer)
+      const h = heavy ? 1.35 : 1;
+      this.tone({ type: 'square', f0: 2600, f1: 1800, dur: 0.02, gain: 0.04 * v });
+      this.noise({ dur: 0.05, gain: 0.05 * v, type: 'highpass', f0: 4200, delay: 0.012 });
+      this.noise({ dur: 0.09, gain: 0.2 * v * h, type: 'bandpass', f0: 2200, f1: 700, q: 0.9, delay: 0.04 });
+      this.tone({ type: 'sine', f0: 130, f1: 42, dur: 0.34 * h, gain: 0.42 * v * h, delay: 0.04 });
+      this.noise({ dur: 0.45 * h, gain: 0.16 * v * h, type: 'lowpass', f0: 1600, f1: 140, delay: 0.06 });
+      return;
+    }
     if (heavy && weapon === 'pulse_rifle') {
       // CHARGED SHOT: rail crack with a bright zing tail
       this.tone({ type: 'sawtooth', f0: 2400, f1: 180, dur: 0.38, gain: 0.22 * v, filter: { type: 'lowpass', f0: 7000, f1: 600 } });
@@ -748,6 +759,31 @@ export class AudioSystem {
     this.tone({ type: 'triangle', f0: NOTE(76), f1: NOTE(83), dur: 0.36, gain: 0.035, delay: 0.2, filter: { type: 'lowpass', f0: 5000 } });
   }
 
+  /**
+   * Beta 2.8 — FLINT's BROADSIDE: the cannon rolls out of the deck (a wooden thump, a rattle of the carriage and a
+   * shimmer of stage magic), fires (a deep cannon boom with a long rumble and a hiss of smoke), or is called off before
+   * the shot (a fizzle of a wet fuse).
+   */
+  broadside(what: 'cannon' | 'fire' | 'cancel'): void {
+    if (what === 'cannon') {
+      this.tone({ type: 'sine', f0: 140, f1: 60, dur: 0.16, gain: 0.22 });
+      this.noise({ dur: 0.12, gain: 0.08, type: 'lowpass', f0: 900, f1: 300 });
+      for (let i = 0; i < 4; i++) this.tone({ type: 'square', f0: 420 + i * 40, f1: 300, dur: 0.03, gain: 0.025, delay: 0.05 + i * 0.045, filter: { type: 'bandpass', f0: 1200, q: 3 } });
+      [0, 4, 7].forEach((n, i) => this.tone({ type: 'triangle', f0: NOTE(79 + n), dur: 0.14, gain: 0.025, delay: 0.08 + i * 0.05 }));
+      return;
+    }
+    if (what === 'fire') {
+      this.tone({ type: 'sine', f0: 95, f1: 26, dur: 0.85, gain: 0.62 });
+      this.tone({ type: 'sawtooth', f0: 420, f1: 50, dur: 0.3, gain: 0.12, filter: { type: 'lowpass', f0: 1800, f1: 200 } });
+      this.noise({ dur: 0.2, gain: 0.32, type: 'bandpass', f0: 1600, f1: 500, q: 0.8 });
+      this.noise({ dur: 1.1, gain: 0.2, type: 'lowpass', f0: 900, f1: 60, delay: 0.05 });
+      this.noise({ dur: 0.7, gain: 0.04, type: 'highpass', f0: 3200, delay: 0.25 });
+      return;
+    }
+    this.noise({ dur: 0.35, gain: 0.07, type: 'highpass', f0: 2800, f1: 1600, attack: 0.02 });
+    this.tone({ type: 'sine', f0: 300, f1: 120, dur: 0.18, gain: 0.05 });
+  }
+
   /** Alpha 1.9.8 — MAIN EVENT landed (PERFECT TAKE): a bright gold chord and the crowd. */
   perfectTake(): void {
     [0, 4, 7, 12].forEach((n, i) => this.tone({ type: 'triangle', f0: NOTE(76 + n), dur: 0.16, gain: 0.05, delay: 0.03 + i * 0.05 }));
@@ -858,15 +894,19 @@ export class AudioSystem {
         }
         return;
       case 'roulette':
+      // Beta 2.8 — PIRATE BROADCAST: the helm spins with the roulette's ratchet ticks
+      case 'helmWheel':
         // the wheel spins up with a ticking ball
         for (let i = 0; i < 8; i++) this.tone({ type: 'square', f0: 2600, dur: 0.02, gain: 0.03, delay: i * (0.05 + i * 0.012), filter: { type: 'lowpass', f0: 5000 } });
         this.tone({ type: 'sine', f0: 300, f1: 520, dur: 0.6, gain: 0.04, attack: 0.1 });
         return;
       case 'propWall':
       case 'crate':
+      // Beta 2.8: a barrel on the bulwark is wood like a crate
+      case 'deckBarrel':
         // plywood / wood: a dry crack and a hollow thud
         this.noise({ dur: broke ? 0.35 : 0.15, gain: (broke ? 0.3 : 0.16) * k, type: 'bandpass', f0: 900, f1: 300, q: 1.2 });
-        this.tone({ type: 'sine', f0: kind === 'crate' ? 160 : 110, f1: 50, dur: 0.3, gain: 0.3 * k });
+        this.tone({ type: 'sine', f0: kind === 'propWall' ? 110 : 160, f1: 50, dur: 0.3, gain: 0.3 * k });
         if (broke) for (let i = 0; i < 4; i++) this.noise({ dur: 0.06, gain: 0.08, type: 'bandpass', f0: 1200 + i * 300, q: 2, delay: 0.12 + i * 0.07 });
         return;
       case 'spotlight':
@@ -902,9 +942,17 @@ export class AudioSystem {
         }
         return;
       case 'lantern':
+      // Beta 2.8: a ship's lantern tinkles like the graveyard's
+      case 'shipLantern':
         // glass tinkle and the flame snuffed out
         for (let i = 0; i < 5; i++) this.tone({ type: 'sine', f0: 3000 + Math.random() * 2500, dur: 0.12, gain: 0.03, delay: i * 0.03 });
         this.noise({ dur: 0.3, gain: 0.08, type: 'lowpass', f0: 600, f1: 150, delay: 0.08 });
+        return;
+      case 'deckCannon':
+        // Beta 2.8: the little deck gun answers with a soft stage «boom» and a hiss of smoke (no damage — a set piece)
+        this.tone({ type: 'sine', f0: 110, f1: 38, dur: 0.45, gain: 0.32 * k });
+        this.noise({ dur: 0.5, gain: 0.16, type: 'lowpass', f0: 1400, f1: 120 });
+        this.noise({ dur: 0.6, gain: 0.05, type: 'highpass', f0: 3000, delay: 0.1 });
         return;
       case 'fogGate':
         // the fog machine hisses, the gate creaks

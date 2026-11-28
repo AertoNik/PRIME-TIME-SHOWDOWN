@@ -106,7 +106,27 @@ export interface BiteAction {
   /** FALSE START read the lunge: it cannot land any more. */
   feinted: boolean;
 }
-export type Action = { kind: 'none' } | WindupAction | DashAction | RushAction | RecoverAction | CutAction | FeintAction | RewindAction | BiteAction;
+/**
+ * Beta 2.8 — FLINT's BROADSIDE after its stance: the backflip (`flip`, moving `speed` m/s along `dirX/dirZ`, away from the
+ * target), then the deck cannon (`cannon`: FLINT stands, the barrel at `cx/cz` turns to `cyaw` and fires at `total`).
+ */
+export interface BroadsideAction {
+  kind: 'broadside';
+  stage: 'flip' | 'cannon';
+  t: number;
+  total: number;
+  dirX: number;
+  dirZ: number;
+  speed: number;
+  combo: ComboId | null;
+  /** The combo's freshness (COMBO_FRESH) and its damage multiplier, both shots. */
+  power: number;
+  mult: number;
+  cx: number;
+  cz: number;
+  cyaw: number;
+}
+export type Action = { kind: 'none' } | WindupAction | DashAction | RushAction | RecoverAction | CutAction | FeintAction | RewindAction | BiteAction | BroadsideAction;
 
 export interface FighterMatchStats {
   damageDealt: number;
@@ -298,6 +318,9 @@ export class FighterSim {
   /** STAR TURN: regular shots landed in a row (towards the next star shot) and whether the next shot is the star. */
   starStreak = 0;
   starReady = false;
+  // ------------------------------------------------ Beta 2.8 — PIRATE BROADCAST (FLINT)
+  /** PRIMED POWDER: match time of the last regular musket shot (the first shot of a fight is primed too). */
+  lastAuto = -99;
   /** SHOWTIME: seconds of tempo left; seconds the cue waits for the next card (0 = none). */
   showtime = 0;
   cue = 0;

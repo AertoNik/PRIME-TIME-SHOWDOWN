@@ -75,7 +75,7 @@ export function comboBot(m: Match, st: BotState, dt: number, reaction = 0.38): v
       }
       const locked = fa.kind === 'rush' || (fa.kind === 'windup' && fa.locked);
       // Alpha 1.6: a frame or a screen also answers a POWER / BANK SHOT that is about to leave
-      const shot = fa.kind === 'windup' && (fa.card === 'power_shot' || fa.card === 'bank_shot' || fa.card === 'main_event');
+      const shot = fa.kind === 'windup' && (fa.card === 'power_shot' || fa.card === 'bank_shot' || fa.card === 'main_event' || fa.card === 'broadside');
       const fci = h.hand.indexOf('frame_catch');
       const bi = h.hand.indexOf('stage_barrier');
       if (fa.kind === 'windup' && !fa.locked && shi >= 0 && h.energy >= 4) m.playCard(0, shi);
@@ -147,6 +147,15 @@ export function comboBot(m: Match, st: BotState, dt: number, reaction = 0.38): v
     const reserve = h.hand.includes('dash') ? 2 : 0;
     if (h.energy >= CARDS.main_event.cost + reserve && m.playCard(0, mi) === null) return;
   }
+  // Beta 2.8: FLINT's BROADSIDE — read like MAIN EVENT (within the musket's reach, into an opening: no shield, no DASH in
+  // the air, no FALSE START), but it gives no energy back, so a deliberate player keeps a SHIELD's or a DASH's worth
+  // for the answer (BOT_BS_RESERVE overrides it for the balance study)
+  const bs = h.hand.indexOf('broadside');
+  if (bs >= 0 && gap < 9.5 && foe.shield <= 0 && foe.invuln <= 0 && foe.feint <= 0) {
+    const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BOT_BS_RESERVE;
+    const reserve = env !== undefined ? Number(env) : h.hand.includes('dash') || h.hand.includes('shield') ? 3 : 0;
+    if (h.energy >= CARDS.broadside.cost + reserve && m.playCard(0, bs) === null) return;
+  }
   // don't sit on full energy
   if (h.energy >= 9.5) {
     const order = [0, 1, 2].sort((x, y) => CARDS[h.hand[y]].cost - CARDS[h.hand[x]].cost);
@@ -184,7 +193,7 @@ function newCardMove(m: Match): boolean {
         return h.energy <= 4 && me.hpFrac > 0.55 && h.hand.some((x) => x !== 'high_stakes' && CARDS[x].cost >= 4);
       // Alpha 1.9.8: SHOWTIME before a card shot or a pull; MAGNET PULL on a kiting opponent; SAFE CUT under pressure
       case 'showtime':
-        return h.hand.some((x) => x === 'main_event' || x === 'power_shot' || x === 'magnet_pull') && h.energy >= 6 && me.cue <= 0;
+        return h.hand.some((x) => x === 'main_event' || x === 'broadside' || x === 'power_shot' || x === 'magnet_pull') && h.energy >= 6 && me.cue <= 0;
       case 'magnet_pull':
         return dist > me.stats.preferredRange + 1 && dist < 6.5 && foe.invuln <= 0;
       case 'safe_cut':
@@ -267,7 +276,7 @@ export function runMatch(fighter: FighterId, rival: RivalId, difficulty: Difficu
       }
       if (e.type === 'combo') events.set((e.side === 0 ? 'combo:' : 'rivalCombo:') + e.combo, (events.get((e.side === 0 ? 'combo:' : 'rivalCombo:') + e.combo) ?? 0) + 1);
       if (e.type === 'hit' && e.source === 0 && e.kind !== 'auto' && lastCard) {
-        const key: CardId = e.echo ? 'second_take' : HIT_CARD[e.kind] ?? (e.kind === 'power' ? (lastCard === 'charged_shot' || lastCard === 'main_event' ? lastCard : 'power_shot') : e.kind === 'knockout' || e.kind === 'slam' ? 'knockout' : lastCard);
+        const key: CardId = e.echo ? 'second_take' : HIT_CARD[e.kind] ?? (e.kind === 'power' ? (lastCard === 'charged_shot' || lastCard === 'main_event' || lastCard === 'broadside' ? lastCard : 'power_shot') : e.kind === 'knockout' || e.kind === 'slam' ? 'knockout' : lastCard);
         cardDamage.set(key, (cardDamage.get(key) ?? 0) + e.damage);
       }
       if (e.type === 'card' && e.side === 1) events.set('rivalCard:' + e.card, (events.get('rivalCard:' + e.card) ?? 0) + 1);

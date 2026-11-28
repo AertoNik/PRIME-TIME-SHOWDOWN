@@ -34,7 +34,7 @@ export interface AIProfile {
 const isControl = (card: CardId) => card === 'shock' || card === 'system_overload';
 
 /** Alpha 1.7.5: card attacks that cover on the line of fire would swallow (GRAVEYARD). */
-const STOPPED_BY_COVER = new Set<CardId>(['power_shot', 'split_shot', 'rebound_disc', 'cable_snare', 'knockout', 'bat_bite', 'adrenaline', 'twelfth_strike', 'main_event']);
+const STOPPED_BY_COVER = new Set<CardId>(['power_shot', 'split_shot', 'rebound_disc', 'cable_snare', 'knockout', 'bat_bite', 'adrenaline', 'twelfth_strike', 'main_event', 'broadside']);
 
 const contactTmp = { x: 0, z: 0 };
 
@@ -826,6 +826,8 @@ export class FighterAI {
         if (near >= 0) return { key: 'cl' + fa.shot + '_' + Math.round(fa.lockedAt * 20), kind: 'incoming' };
       }
     }
+    // Beta 2.8 — FLINT's cannon taking aim: a chance to stun him before it fires (the cannon then never fires), or to brace
+    if (fa.kind === 'broadside' && fa.stage === 'cannon') return { key: 'bc' + Math.round((m.time - fa.t) * 20), kind: 'windup' };
     if (fa.kind === 'rush' || (fa.kind === 'bite' && fa.stage === 'rush')) {
       const toX = f.x - foe.x;
       const toZ = f.z - foe.z;
@@ -875,14 +877,14 @@ export class FighterAI {
       if (this.reactT < 0) {
         if (this.reactKind === 'windup') {
           // Interrupt if the charge is still going, otherwise brace.
-          const charging = foe.action.kind === 'windup' || (foe.action.kind === 'cut' && foe.action.stage === 'prep');
+          const charging = foe.action.kind === 'windup' || (foe.action.kind === 'cut' && foe.action.stage === 'prep') || (foe.action.kind === 'broadside' && foe.action.stage === 'cannon');
           // FALSE START reads a charge whose aim already froze (the shot comes within the window)
           const locked = foe.action.kind === 'windup' && foe.action.locked;
           // a control rival only sometimes answers with SHOCK / OVERLOAD (its roll comes after the usual one)
           const c = prof.control;
           const zapOk = !c || (this.controlAllowed() && m.rng.chance(c.interruptMult));
           // Alpha 1.6: a screen or a frame also answers a shot that is coming (not CHARGED SHOT, not a charge)
-          const shot = foe.action.kind === 'windup' && (foe.action.card === 'power_shot' || foe.action.card === 'bank_shot' || foe.action.card === 'main_event');
+          const shot = foe.action.kind === 'windup' && (foe.action.card === 'power_shot' || foe.action.card === 'bank_shot' || foe.action.card === 'main_event' || foe.action.card === 'broadside');
           if (
             charging &&
             ((zapOk && (this.tryPlay('shock') || this.tryPlay('system_overload'))) ||
@@ -1052,7 +1054,7 @@ export class FighterAI {
     const formed = m.combos.wouldCombo(this.side, card, m.time);
     const combo = formed !== null && m.combos.repeats(this.side, formed.id, m.time) < COMBO_FRESH.dullAt;
     const hasHeavy =
-      this.has('power_shot') >= 0 || this.has('knockout') >= 0 || this.has('charged_shot') >= 0 || this.has('directors_cut') >= 0 || this.has('bank_shot') >= 0 || this.has('main_event') >= 0;
+      this.has('power_shot') >= 0 || this.has('knockout') >= 0 || this.has('charged_shot') >= 0 || this.has('directors_cut') >= 0 || this.has('bank_shot') >= 0 || this.has('main_event') >= 0 || this.has('broadside') >= 0;
     const foeDisabled = foe.stun > 0 || foe.glitch > 0 || foe.action.kind === 'recover';
     // Visible openings a pressure fighter jumps on: the foe just spent its DASH,
     // is slowed, or is committed to a charge of its own.
@@ -1145,10 +1147,23 @@ export class FighterAI {
         if (opening) s += 2;
         break;
       }
+      case 'broadside': {
+        // Beta 2.8 — FLINT's broadside: a backflip out of close quarters, a musket round and a cannonball — both can be
+        // answered, so it is played into an opening or to break away from a rusher, never into a raised shield
+        const reach = CARD_TUNING.broadside.musket.range;
+        s = dist < reach * 0.8 ? 4.5 : dist < reach ? 2 : 0;
+        if (dist < 3.2) s += 1.5;
+        if (foeDisabled) s += 4;
+        if (foeBlocking) s -= 6;
+        if (combo) s += 4;
+        if (foe.hp < 600) s += 2;
+        if (opening) s += 2;
+        break;
+      }
       // ---- Alpha 1.9.8 — three universal cards
       case 'showtime': {
         // tempo and a cue for the card that follows: worth it before a card shot or a pull, never alone
-        const follow = (['main_event', 'power_shot', 'charged_shot', 'bank_shot', 'knockout', 'bat_bite', 'magnet_pull'] as CardId[]).some((c) => this.has(c) >= 0);
+        const follow = (['main_event', 'broadside', 'power_shot', 'charged_shot', 'bank_shot', 'knockout', 'bat_bite', 'magnet_pull'] as CardId[]).some((c) => this.has(c) >= 0);
         s = follow ? 3.5 : 0.5;
         if (hand.energy < 5) s -= 2.5;
         if (f.cue > 0) s = -10;

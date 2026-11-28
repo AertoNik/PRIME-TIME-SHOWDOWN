@@ -500,6 +500,36 @@
         }
       }
     },
+    "broadside": {
+      "src": "PRIME_TIME_1_9_9_CARDS/broadside.png",
+      "sha256": "c5d6fe82ff7fd0e8e20b2704825b505b93d66f95c160da29966f887bf3371518",
+      "size": [
+        1024,
+        1536
+      ],
+      "frame": [
+        38,
+        108,
+        961,
+        1375
+      ],
+      "out": {
+        "sm": {
+          "file": "cards/sm/broadside.webp",
+          "w": 255,
+          "h": 375,
+          "bytes": 43842,
+          "sha256": "5ae3e0e569d9a525faf2afbb9446dd56b6e1c1f1f0011f183a16320a533d5908"
+        },
+        "md": {
+          "file": "cards/md/broadside.webp",
+          "w": 425,
+          "h": 624,
+          "bytes": 84950,
+          "sha256": "3a137ca3622c5a0ab0bf99f513569dad1d442cbfb7d89e45465b6967a8acb3f5"
+        }
+      }
+    },
     "overdrive": {
       "src": "PRIME_TIME_1_9_9_CARDS/overdrive.png",
       "sha256": "c465960564d1c49f8d839e128c60cbe9fc41fb49e6b5d9be810799e3e9cdcc35",
@@ -1135,6 +1165,27 @@
           "h": 264,
           "bytes": 48572,
           "sha256": "d37a8e4e24c5dbec0fcc2184e9dd1d59aa37f59af671b56741411ce3f02c6572"
+        }
+      }
+    },
+    "pirate": {
+      "src": "PRIME_TIME_1_9_9_ARENA_PREVIEWS/pirate_broadcast.png",
+      "sha256": "2012aa77a47c10097ad61fdb7bf54f4744c26926abf1056aec27818987898d78",
+      "size": [
+        1672,
+        941
+      ],
+      "picture": [
+        1650,
+        877
+      ],
+      "out": {
+        "sm": {
+          "file": "arenas/sm/pirate.webp",
+          "w": 480,
+          "h": 264,
+          "bytes": 55792,
+          "sha256": "914f8168aaef591b63ff28b350e6f4be33ec3b538c9977cd41fc10f014360af9"
         }
       }
     }

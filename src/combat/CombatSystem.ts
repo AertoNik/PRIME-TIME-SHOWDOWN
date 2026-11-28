@@ -36,6 +36,8 @@ export interface SpawnOpts {
   echo?: boolean;
   /** Alpha 1.9.8 — ACE's MAIN EVENT round. */
   main?: boolean;
+  /** Beta 2.8 — FLINT's BROADSIDE: 1 = the musket round, 2 = the cannonball. */
+  broadside?: 0 | 1 | 2;
 }
 
 /**
@@ -189,6 +191,9 @@ export function muzzleOffset(weapon: WeaponType, muzzle: number): { right: numbe
     case 'revolver':
       // Alpha 1.9.8: ACE's GOLDEN ACE, a compact duel revolver held out in the right hand
       return { right: 0.32, fwd: 0.92 };
+    case 'musket':
+      // Beta 2.8: FLINT's flintlock musket, shouldered — a long barrel, the ball leaves its muzzle well ahead of him
+      return { right: 0.2, fwd: 1.42 };
   }
 }
 
@@ -373,6 +378,8 @@ export class CombatSystem {
     this.tickStatuses(f, dt);
 
     if (f.ko || m.phase !== 'fight') {
+      // (Beta 2.8: a BROADSIDE cannon never fires after a knock-out or the end of the fight)
+      if (f.action.kind === 'broadside') m.abilities.cancelBroadside(f);
       f.vx *= dm.exp(-8 * dt);
       f.vz *= dm.exp(-8 * dt);
       if (f.knockback > 0) {
@@ -395,9 +402,11 @@ export class CombatSystem {
     let accel = 32;
     const a = f.action;
     // Alpha 1.6: a CABLE SNARE snaps on any real move away (DASH, FALSE START, BACKTRACK, a charge, a knockback)
-    if (f.tether > 0 && (a.kind === 'dash' || a.kind === 'feint' || a.kind === 'rewind' || a.kind === 'rush' || a.kind === 'bite' || f.knockback > 0)) this.releaseTether(f, true);
-    if (a.kind === 'dash' || a.kind === 'rush' || a.kind === 'feint' || a.kind === 'rewind' || a.kind === 'bite') {
-      // (Alpha 1.7: BAT BITE — the lunge, then the leap back after a bite)
+    // (Beta 2.8: BROADSIDE's backflip is a real move away too)
+    const flip = a.kind === 'broadside' && a.stage === 'flip';
+    if (f.tether > 0 && (a.kind === 'dash' || a.kind === 'feint' || a.kind === 'rewind' || a.kind === 'rush' || a.kind === 'bite' || flip || f.knockback > 0)) this.releaseTether(f, true);
+    if (a.kind === 'dash' || a.kind === 'rush' || a.kind === 'feint' || a.kind === 'rewind' || a.kind === 'bite' || flip) {
+      // (Alpha 1.7: BAT BITE — the lunge, then the leap back after a bite; Beta 2.8: FLINT's backflip)
       tvx = a.dirX * a.speed;
       tvz = a.dirZ * a.speed;
       accel = a.kind === 'feint' ? 120 : a.kind === 'bite' && a.stage === 'leap' ? 90 : 400;
@@ -407,7 +416,8 @@ export class CombatSystem {
       f.kbX *= dm.exp(-5 * dt);
       f.kbZ *= dm.exp(-5 * dt);
       accel = 400;
-    } else if (f.stun > 0 || a.kind === 'recover') {
+    } else if (f.stun > 0 || a.kind === 'recover' || a.kind === 'broadside') {
+      // (Beta 2.8: FLINT stands by his cannon until it fires)
       accel = 18;
     } else {
       const sp = f.stats.moveSpeed * f.speedMult() * clamp(f.intentSpeed, 0, 1);
@@ -583,6 +593,9 @@ export class CombatSystem {
         break;
       case 'bite':
         m.abilities.updateBite(f, foe, a, dt);
+        break;
+      case 'broadside':
+        m.abilities.updateBroadside(f, a, dt);
         break;
       default:
         break;
@@ -849,6 +862,9 @@ export class CombatSystem {
       f.starReady = false;
       this.m.emit({ type: 'starTurn', side: f.side, what: 'fire' });
     }
+    // Beta 2.8 — PRIMED POWDER (FLINT): the first regular shot after a pause carries a double charge of powder
+    const primed = f.def.passive === 'primed_powder' && this.m.time - f.lastAuto >= PASSIVE_TUNING.primed_powder.rest;
+    if (f.def.passive === 'primed_powder') f.lastAuto = this.m.time;
     const dmg =
       atk.damage *
       f.outgoingDamageMult() *
@@ -856,7 +872,8 @@ export class CombatSystem {
       (deadeye ? PASSIVE_TUNING.deadeye.mult : 1) *
       (cross ? PASSIVE_TUNING.crossfire.mult : 1) *
       (riposte ? PASSIVE_TUNING.riposte.mult : 1) *
-      (star ? PASSIVE_TUNING.star_turn.mult : 1);
+      (star ? PASSIVE_TUNING.star_turn.mult : 1) *
+      (primed ? PASSIVE_TUNING.primed_powder.mult : 1);
     const kind: ProjectileKind =
       atk.weapon === 'boom_cannon'
         ? 'pellet'
@@ -876,12 +893,12 @@ export class CombatSystem {
         falloff: atk.falloff,
         slowAmount: atk.slow?.amount ?? 0,
         slowDuration: atk.slow?.duration ?? 0,
-        crit: counter || deadeye || riposte || star,
+        crit: counter || deadeye || riposte || star || primed,
       });
       shot.star = star;
     }
     f.m.shots++;
-    this.m.emit({ type: 'shot', side: f.side, weapon: atk.weapon, muzzle, x: origin.x, z: origin.z, dx: dm.sin(yaw), dz: dm.cos(yaw), kind });
+    this.m.emit({ type: 'shot', side: f.side, weapon: atk.weapon, muzzle, x: origin.x, z: origin.z, dx: dm.sin(yaw), dz: dm.cos(yaw), kind, ...(primed ? { primed } : {}) });
   }
 
   private fireAdrenaline(f: FighterSim, foe: FighterSim): void {
@@ -949,6 +966,30 @@ export class CombatSystem {
       ...opts,
     });
     this.m.emit({ type: 'shot', side: f.side, weapon: f.stats.attack.weapon, muzzle: 0, x: origin.x, z: origin.z, dx: dirX, dz: dirZ, kind: 'power' });
+  }
+
+  /**
+   * Beta 2.8 — FLINT's BROADSIDE, shot 1: one musket round on landing from the backflip, a heavy card shot (shields, DASH,
+   * FALSE START, FRAME CATCH, cover and SPOTLIGHT TAG treat it like POWER SHOT), aimed like every card shot — no lead.
+   */
+  fireBroadsideMusket(f: FighterSim, dirX: number, dirZ: number, damage: number, opts: SpawnOpts): void {
+    const yaw = dm.atan2(dirX, dirZ);
+    f.facing = yaw;
+    const origin = this.muzzleWorld(f, 0, yaw);
+    const t = CARD_TUNING.broadside.musket;
+    this.spawn(f.side, 'power', f.stats.attack.weapon, origin.x, origin.z, yaw, t.speed, damage, t.radius, t.range, { knockback: t.knockback, heavy: true, broadside: 1, ...opts });
+    this.m.emit({ type: 'shot', side: f.side, weapon: f.stats.attack.weapon, muzzle: 0, x: origin.x, z: origin.z, dx: dirX, dz: dirZ, kind: 'power' });
+  }
+
+  /**
+   * Beta 2.8 — BROADSIDE, shot 2: the cannonball from the cannon's muzzle (`x/z`, along `yaw`) — a heavy card shot like
+   * the musket round, stronger and wider. The cover test of its first step starts at the cannon, not at FLINT.
+   */
+  fireBroadsideCannon(f: FighterSim, x: number, z: number, yaw: number, damage: number, opts: SpawnOpts): void {
+    const t = CARD_TUNING.broadside.cannon;
+    const p = this.spawn(f.side, 'power', f.stats.attack.weapon, x, z, yaw, t.speed, damage, t.radius, t.range, { knockback: t.knockback, heavy: true, broadside: 2, ...opts });
+    p.ox = x - dm.sin(yaw) * 0.45;
+    p.oz = z - dm.cos(yaw) * 0.45;
   }
 
   /** Where Kai's BANK SHOT would go right now: aimed at where the target will be when the round arrives. */
@@ -1075,6 +1116,7 @@ export class CombatSystem {
     p.first = true;
     p.coverMask = 0;
     p.main = o.main ?? false;
+    p.broadside = o.broadside ?? 0;
     p.landed = false;
     p.star = false;
     this.m.projectiles.push(p);
@@ -1798,10 +1840,12 @@ export class CombatSystem {
     if (target.ko || duration <= 0) return;
     // BOSS FIGHT: the champion shakes stuns off faster (poise), they still interrupt him
     if (target.side === 1 && this.m.boss) duration *= this.m.boss.def.poise.stunMult;
-    if (target.action.kind === 'windup' || target.action.kind === 'rush' || target.action.kind === 'cut' || (target.action.kind === 'bite' && target.action.stage === 'rush')) {
+    if (target.action.kind === 'windup' || target.action.kind === 'rush' || target.action.kind === 'cut' || (target.action.kind === 'bite' && target.action.stage === 'rush') || target.action.kind === 'broadside') {
       this.m.emit({ type: 'interrupt', side: target.side, by });
       if (by !== target.side) this.m.fighters[by].m.perfects++;
     }
+    // Beta 2.8: a stunned FLINT never fires his BROADSIDE cannon (it vanishes unfired)
+    this.m.abilities.cancelBroadside(target);
     this.m.abilities.cancelCut(target);
     if (target.action.kind !== 'dash') target.action = { kind: 'none' };
     target.adrenaline = 0;

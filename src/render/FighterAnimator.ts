@@ -13,7 +13,7 @@ export interface AnimInput {
   facing: number;
   maxSpeed: number;
   combat: boolean;
-  action: 'none' | 'windup' | 'dash' | 'rush' | 'recover' | 'cut' | 'feint' | 'rewind' | 'bite';
+  action: 'none' | 'windup' | 'dash' | 'rush' | 'recover' | 'cut' | 'feint' | 'rewind' | 'bite' | 'broadside';
   /** DIRECTOR'S CUT stage while action === 'cut'. */
   cutStage: 'prep' | 'aim' | 'lock' | 'gap' | null;
   actionCard: CardId | null;
@@ -37,6 +37,8 @@ export interface AnimInput {
   melee: boolean;
   /** Alpha 1.7: BAT BITE stage while action === 'bite'. */
   biteStage: 'rush' | 'leap' | null;
+  /** Beta 2.8: FLINT's BROADSIDE stage while action === 'broadside' (the backflip, then commanding the cannon). */
+  broadStage: 'flip' | 'cannon' | null;
 }
 
 export function defaultInput(): AnimInput {
@@ -49,6 +51,7 @@ export function defaultInput(): AnimInput {
     maxSpeed: 4.5,
     combat: false,
     action: 'none',
+    broadStage: null,
     actionCard: null,
     cutStage: null,
     actionT: 0,
@@ -210,6 +213,8 @@ export interface AnimEvents {
   onLand?: (strength: number) => void;
   /** Victory flourish beat: `heavy` = a stomp / slam, otherwise a sparkle. */
   onFlourish?: (heavy: boolean) => void;
+  /** Beta 2.8 — FLINT fires his musket into the sky (a victory salute): the flash, the smoke and the report. */
+  onSalute?: () => void;
 }
 
 /**
@@ -435,6 +440,10 @@ export class FighterAnimator {
    */
   private mainWindAt = -10;
   private mainSpin = false;
+  /** Beta 2.8 — FLINT's BROADSIDE backflip: the whole body's turn round its hips this frame (rad, backwards). */
+  private flipSpin = 0;
+  /** Beta 2.8 — FLINT's sky shot of this victory has fired (once per routine). */
+  private saluted = false;
   private mainTwirlIn = -1;
   /** Beta 2.7.5: the last shot was MAIN EVENT's (BattleView adds its gold accent at the muzzle). */
   lastFireMain = false;
@@ -866,6 +875,7 @@ export class FighterAnimator {
     this.victoryT = 0;
     this.defeatT = -1;
     this.flourishDone = false;
+    this.saluted = false;
     this.beatN = 0;
     this.spinT = SPIN_START.has(this.victoryMove) ? 0 : -1;
   }
@@ -1092,8 +1102,8 @@ export class FighterAnimator {
     P.elL = -0.25 - A * 0.45;
     P.elR = -0.25 - A * 0.45;
     // Two-handed weapons are carried, not dangled, when not aiming.
-    if (rig.look.weapon === 'pulse_rifle') {
-      // rifle held across the body, muzzle down, while moving between shots
+    if (rig.look.weapon === 'pulse_rifle' || rig.look.weapon === 'musket') {
+      // rifle held across the body, muzzle down, while moving between shots (Beta 2.8: FLINT's musket the same way)
       P.shRX = -0.3 + sinP * A * 0.12;
       P.shRZ = 0.22;
       P.elR = -1.05;
@@ -1427,6 +1437,22 @@ export class FighterAnimator {
           P.headRZ -= 0.025 * idleW;
           break;
         }
+        case 'buccaneer': {
+          // Beta 2.8 — FLINT: a captain's sea legs — a wide planted stance, a slow roll from one foot to the other as if
+          // the deck moved under him, the chest out and the chin up, the head riding the swell
+          const roll = this.wob(t, 0.85, 23);
+          P.legLZ += 0.08 * idleW;
+          P.legRZ -= 0.08 * idleW;
+          P.hipsRZ += roll * 0.05 * idleW;
+          P.bodyX += roll * 0.024 * idleW;
+          P.spineRZ -= roll * 0.04 * idleW;
+          P.kneeL += (0.1 + Math.max(0, roll) * 0.12) * idleW;
+          P.kneeR += (0.1 + Math.max(0, -roll) * 0.12) * idleW;
+          P.spineRX -= 0.05 * idleW;
+          P.headRX -= 0.05 * idleW;
+          P.headRZ += roll * 0.03 * idleW;
+          break;
+        }
         case 'champion': {
           // Victor: still and upright — a slow deep breath, chin up, a wide planted stance
           const br = this.wob(t, 1.05, 15);
@@ -1503,7 +1529,8 @@ export class FighterAnimator {
           P.spineRY += 0.12 * aw;
           break;
         case 'pulse_rifle':
-          // shouldered marksman stance: rifle along the line of sight, cheek on the stock
+        case 'musket':
+          // shouldered marksman stance: rifle along the line of sight, cheek on the stock (Beta 2.8: FLINT's musket too)
           this.to('shRX', -0.86 + bob * 0.35);
           this.to('shRZ', 0.3);
           this.to('elR', -0.82);
@@ -1634,6 +1661,7 @@ export class FighterAnimator {
     }
 
     // -------------------------------------------------------- actions
+    this.flipSpin = 0;
     if (inp.action === 'windup') {
       const p = clamp01(inp.actionT / Math.max(0.05, inp.actionTotal));
       const crouch = ease.outCubic(Math.min(1, p * 2));
@@ -1646,6 +1674,21 @@ export class FighterAnimator {
       P.bodyY -= 0.08 * crouch * low;
       if (inp.actionCard === 'main_event') {
         this.mainEventPose(P, p);
+      } else if (inp.actionCard === 'broadside') {
+        // Beta 2.8 — FLINT's BROADSIDE stance: the musket thrown up high in the right hand (the signal to the gunners),
+        // the free arm back for balance, the knees loaded for the spring backwards, the chin up and the mouth open
+        const up = ease.outBack(Math.min(1, p * 2.2));
+        P.shRX = mix(P.shRX, -2.55, up);
+        P.shRZ = mix(P.shRZ, 0.18, up);
+        P.elR = mix(P.elR, -0.35, up);
+        P.shLX = mix(P.shLX, 0.45, up);
+        P.shLZ = mix(P.shLZ, 0.55, up);
+        P.elL = mix(P.elL, -0.5, up);
+        P.kneeL += 0.2 * crouch;
+        P.kneeR += 0.2 * crouch;
+        P.spineRX -= 0.12 * up;
+        P.headRX -= 0.14 * up;
+        this.mouthT = Math.max(this.mouthT, 0.05);
       } else if (inp.actionCard === 'bat_bite') {
         // Alpha 1.7 — BAT BITE: a predatory coil — deep and low, chin up and eyes on the prey, the cane
         // drawn back, the free hand a claw reaching forward (the bats gather around him meanwhile)
@@ -1705,6 +1748,7 @@ export class FighterAnimator {
             P.spineRX += 0.2 * crouch;
             break;
           case 'pulse_rifle':
+          case 'musket':
           case 'tech_carbine':
             // cheek tight to the stock
             P.headRX += 0.12 * crouch;
@@ -1727,6 +1771,48 @@ export class FighterAnimator {
       P.legRX = Math.sin(rp) * 1.0;
       P.kneeL = Math.max(0, Math.cos(rp)) * 1.4;
       P.kneeR = Math.max(0, -Math.cos(rp)) * 1.4;
+    } else if (inp.action === 'broadside') {
+      const p = clamp01(inp.actionT / Math.max(0.05, inp.actionTotal));
+      if (inp.broadStage === 'flip') {
+        // Beta 2.8 — FLINT's BACKFLIP: a dip, a spring up and back with the knees tucked and the musket held in close
+        // against the chest, one full turn backwards round the hips (flipSpin), and a crouched landing on both feet
+        const q = smoothstep(0.1, 0.86, p);
+        this.flipSpin = -ease.inOutCubic(q) * TAU;
+        const air = Math.sin(q * Math.PI);
+        const tuck = smoothstep(0.08, 0.3, p) * (1 - smoothstep(0.72, 0.92, p));
+        const land = smoothstep(0.82, 1, p);
+        P.bodyY = 0.78 * air - 0.12 * (1 - smoothstep(0, 0.12, p)) - 0.1 * land;
+        P.kneeL = 0.35 + 1.55 * tuck + 0.5 * land;
+        P.kneeR = 0.35 + 1.55 * tuck + 0.5 * land;
+        P.legLX = -1.25 * tuck - 0.25 * land;
+        P.legRX = -1.25 * tuck - 0.25 * land;
+        P.spineRX = 0.35 * tuck;
+        P.headRX = 0.3 * tuck;
+        P.shRX = -0.95;
+        P.shRZ = 0.35;
+        P.elR = -1.45;
+        P.shLX = -0.8 - 0.3 * tuck;
+        P.shLZ = -0.45;
+        P.elL = -1.3;
+      } else {
+        // the musket round fires on landing (the shot event kicks it); then the captain commands the cannon — the
+        // musket raised high, the free arm thrown out at the target — «FIRE!»
+        const shot = 1 - smoothstep(0.12, 0.42, p);
+        const cmd = smoothstep(0.18, 0.5, p);
+        P.shRX = mix(-0.86, -2.4, cmd);
+        P.shRZ = mix(0.3, 0.2, cmd);
+        P.elR = mix(-0.82, -0.45, cmd);
+        P.shLX = mix(-1.36, -1.5, cmd);
+        P.shLZ = mix(-0.36, 0.1, cmd);
+        P.elL = mix(-0.4, -0.06, cmd);
+        P.kneeL += 0.3 * shot + 0.12;
+        P.kneeR += 0.3 * shot + 0.12;
+        P.legLZ += 0.08;
+        P.legRZ -= 0.08;
+        P.spineRX -= 0.08 * cmd;
+        P.headRX -= 0.06 * cmd;
+        if (cmd > 0.3) this.mouthT = Math.max(this.mouthT, 0.06);
+      }
     } else if (inp.action === 'bite') {
       const p = clamp01(inp.actionT / Math.max(0.05, inp.actionTotal));
       if (inp.biteStage === 'rush') {
@@ -2023,7 +2109,7 @@ export class FighterAnimator {
     rig.body.visible = true;
     if (this.dashT >= 0) {
       this.dashT += dt;
-      const dur = this.dashStyle === 'roll' ? 0.32 : this.dashStyle === 'slide' ? 0.34 : this.dashStyle === 'swirl' ? 0.36 : 0.3;
+      const dur = this.dashStyle === 'roll' ? 0.32 : this.dashStyle === 'slide' ? 0.34 : this.dashStyle === 'swirl' ? 0.36 : this.dashStyle === 'vault' ? 0.34 : 0.3;
       const p = clamp01(this.dashT / dur);
       if (this.dashStyle === 'roll') {
         // anticipation stretch → tight tuck roll → landing squash
@@ -2110,6 +2196,25 @@ export class FighterAnimator {
         P.shLZ = mix(P.shLZ, 0.5, k);
         P.elL = mix(P.elL, -1.3, k);
         P.headRX = -0.15 * k;
+      } else if (this.dashStyle === 'vault') {
+        // Beta 2.8 — FLINT: a boarding leap — a quick dip, a hop with the knees tucked and the musket held across the
+        // chest, the coat skirts flaring behind, then a heavy two-footed landing (sea legs)
+        const k = Math.sin(p * Math.PI);
+        const up = smoothstep(0.08, 0.45, p) * (1 - smoothstep(0.6, 0.95, p));
+        P.bodyY = 0.26 * up - 0.07 * (1 - smoothstep(0, 0.12, p));
+        P.kneeL = 0.3 + 1.15 * up;
+        P.kneeR = 0.3 + 0.85 * up;
+        P.legLX = -0.75 * up;
+        P.legRX = -0.4 * up;
+        P.rollRX = 0.22 * k;
+        P.spineRX = 0.12 * k;
+        P.shRX = -0.55;
+        P.shRZ = 0.3;
+        P.elR = -1.25;
+        P.shLX = -0.9;
+        P.shLZ = -0.5;
+        P.elL = -1.0;
+        P.headRX = -0.1 * k;
       } else {
         // blink: glitch-teleport flicker
         const k = Math.sin(p * Math.PI);
@@ -2121,7 +2226,7 @@ export class FighterAnimator {
         if (!this.dashLanded) {
           this.dashLanded = true;
           this.squash.kick(this.dashStyle === 'lunge' ? (this.heavyBody ? 8 : 6) : 4);
-          if (this.dashStyle === 'lunge') this.events.onStep?.(true);
+          if (this.dashStyle === 'lunge' || this.dashStyle === 'vault') this.events.onStep?.(true);
           else if (this.dashStyle === 'slide' || this.dashStyle === 'spin' || this.dashStyle === 'swirl') this.events.onStep?.(false);
           // the body carries on along the dash for a moment, then the stance catches it
           const rel = this.dashYaw - this.yaw;
@@ -2169,6 +2274,12 @@ export class FighterAnimator {
         } else if (this.dashStyle === 'slide') {
           // Rina pops up out of the slide
           P.bodyY += 0.07 * Math.sin(rp * Math.PI);
+        } else if (this.dashStyle === 'vault') {
+          // FLINT lands deep on both feet and rides it out, the free hand steadying on the knee
+          P.kneeL += 0.22 * w;
+          P.kneeR += 0.22 * w;
+          P.bodyY -= 0.04 * w;
+          P.shLX -= 0.25 * w;
         } else if (this.dashStyle === 'swirl') {
           // Lucien comes out of the swirl with a little flick of the cane
           this.caneTgt -= 0.4 * Math.sin(rp * Math.PI);
@@ -2439,7 +2550,7 @@ export class FighterAnimator {
     // body; the legs counter-rotate by the hip share so the feet stay where they are
     rig.body.position.set(C.bodyX, C.bodyY + koLift - dp * 0.12, koSlide + sv * 0.035 - pz + this.lungeCur);
     rig.body.rotation.x = -koFall;
-    rig.roll.rotation.set(C.rollRX + rollSpin - rb * 0.012 + st * 0.45 - ch * 0.3, 0, C.rollRZ + ss * 0.45);
+    rig.roll.rotation.set(C.rollRX + rollSpin + this.flipSpin - rb * 0.012 + st * 0.45 - ch * 0.3, 0, C.rollRZ + ss * 0.45);
     rig.hips.rotation.set(0, C.hipsRY, C.hipsRZ);
     rig.spine.rotation.set(C.spineRX + hp * 0.06 - rb * 0.02 - (rR + rL) * 0.004 + st * 0.75 - ch, C.spineRY + (rR - rL) * 0.01 + tw, C.spineRZ + hr * 0.05 + ss * 0.75);
     rig.head.rotation.set(C.headRX + hp * 0.05 + hs * 0.06 - st * 0.6 - nd + ch * 0.5, C.headRY - tw * 0.5, C.headRZ + hr * 0.04 + hrl * 0.05 - ss * 0.4);
@@ -3372,6 +3483,18 @@ export class FighterAnimator {
         P.headRZ += (steps > 0 && steps < 1 ? 0.05 * Math.sign(Math.sin(vt * 9)) : 0) * k;
         break;
       }
+      case 'hatdown': {
+        // FLINT: the free hand pulls the tricorn's front point down over the eyes, the head bows and shakes slowly once
+        const h = pulse(0.15, 1.6, 0.4, 0.45);
+        const shake = Math.sin(clamp01((vt - 0.7) / 0.9) * Math.PI * 2) * 0.16;
+        pull('shLX', -2.35, h);
+        pull('shLZ', -0.5, h);
+        pull('elL', -2.05, h);
+        P.headRX += (0.22 * h + 0.12 * sm(1.6, 2.0, vt)) * k;
+        P.headRY += shake * h * k;
+        droop(0.12 * sm(1.5, 2.0, vt));
+        break;
+      }
       case 'cufffix': {
         // ACE: looks away with a wry tilt of the head while he straightens the cuff, then lets the hands fall
         const h = pulse(0.15, 1.5, 0.4, 0.45);
@@ -4183,6 +4306,76 @@ export class FighterAnimator {
         this.flourish(vt, 1.32, false);
         break;
       }
+      // ---- Beta 2.8 — FLINT
+      case 'flint_skyshot': {
+        // the musket swung up one-handed and fired into the sky (flash, smoke and the report: onSalute), a laugh, then it
+        // comes down onto the shoulder and the free fist goes to the hip
+        const up = smoothstep(0.1, 0.45, vt);
+        const down = smoothstep(1.35, 1.75, vt);
+        const kick = vt > 0.8 && vt < 1.2 ? Math.sin(((vt - 0.8) / 0.4) * Math.PI) : 0;
+        this.to('shRX', lerp(-2.75 * up, -0.35, down) + 0.25 * kick);
+        this.to('shRZ', lerp(0.12, -0.2, down));
+        this.to('elR', lerp(-0.25, -2.35, down));
+        this.wFlip = lerp(0.25 * up, -0.95, down);
+        this.to('shLX', 0.1);
+        this.to('shLZ', 0.75);
+        this.to('elL', -1.5);
+        this.to('headRX', -0.25 * up * (1 - down) + 0.05 * kick);
+        this.to('spineRX', -0.1 * up * (1 - down));
+        this.to('legLZ', 0.08);
+        this.to('legRZ', -0.08);
+        if (vt > 0.8 && !this.saluted) {
+          this.saluted = true;
+          this.events.onSalute?.();
+        }
+        if (vt > 0.9 && vt < 1.5) this.mouthT = Math.max(this.mouthT, 0.06);
+        this.flourish(vt, 0.85, false);
+        break;
+      }
+      case 'flint_bow': {
+        // a captain's sweeping bow: the free hand to the tricorn's brim, then swept out wide and low as he bows deep with
+        // one foot drawn back — and up again with a grin, the musket at his side
+        const brim = smoothstep(0.1, 0.4, vt) * (1 - smoothstep(0.75, 1.0, vt));
+        const sweep = smoothstep(0.75, 1.1, vt) * (1 - smoothstep(1.7, 2.0, vt));
+        const bow = vt > 0.8 && vt < 2.0 ? Math.sin(((vt - 0.8) / 1.2) * Math.PI) : 0;
+        this.to('shLX', -2.4 * brim - 0.75 * sweep);
+        this.to('shLZ', -0.45 * brim + 1.25 * sweep);
+        this.to('elL', -2.1 * brim - 0.15 * sweep);
+        // (the musket swings forward as he bows — never into the deck)
+        this.to('shRX', -0.15 - 0.35 * bow);
+        this.to('shRZ', -0.15);
+        this.to('elR', -0.3);
+        this.wFlip = -0.85 * bow;
+        this.to('spineRX', 0.48 * bow);
+        this.to('headRX', 0.18 * bow);
+        this.to('legRX', 0.3 * bow);
+        this.to('kneeL', 0.18 * bow + 0.04);
+        if (vt > 1.9) this.browUp = Math.max(this.browUp, 0.1);
+        this.flourish(vt, 1.35, false);
+        break;
+      }
+      case 'flint_lookout': {
+        // a lookout's gaze: the free hand shading the eyes, a slow look along the horizon left to right, a satisfied
+        // nod — and the musket swung up onto the shoulder
+        const shadeIn = smoothstep(0.1, 0.35, vt) * (1 - smoothstep(1.45, 1.7, vt));
+        const scan = Math.sin(clamp01((vt - 0.35) / 1.0) * Math.PI * 2) * 0.38;
+        const nod = vt > 1.4 && vt < 1.75 ? Math.sin(((vt - 1.4) / 0.35) * Math.PI) : 0;
+        const shoulder = smoothstep(1.4, 1.8, vt);
+        this.to('shLX', -2.6 * shadeIn);
+        this.to('shLZ', -0.28 * shadeIn + 0.2 * (1 - shadeIn));
+        this.to('elL', -1.6 * shadeIn - 0.3);
+        P.headRY += scan * shadeIn * k;
+        P.spineRY += scan * 0.25 * shadeIn * k;
+        this.to('headRX', -0.08 * shadeIn + 0.2 * nod);
+        this.to('shRX', lerp(-0.2, -0.35, shoulder));
+        this.to('shRZ', lerp(-0.12, -0.2, shoulder));
+        this.to('elR', lerp(-0.3, -2.35, shoulder));
+        this.wFlip = lerp(-0.85, -0.95, shoulder);
+        this.to('legLZ', 0.08);
+        this.to('legRZ', -0.08);
+        this.flourish(vt, 1.55, false);
+        break;
+      }
       case 'ace_curtain_call': {
         // the headliner's curtain call: both arms open wide to the crowd, GOLDEN ACE raised high, the chin up — then a slow
         // turn of the head across the audience and a deep, easy breath
@@ -4504,6 +4697,52 @@ export class FighterAnimator {
         this.to('elL', -2.2);
         this.to('headRY', -Math.round(f * 2) / 2 * 0.18);
         break;
+      // ---- Beta 2.8 — FLINT
+      case 'lookout': {
+        // the free hand shades the eyes, a look out along the horizon and back
+        const s2 = span(0.1, 0.25) * (1 - span(0.8, 0.95));
+        this.to('shLX', -2.6 * s2);
+        this.to('shLZ', -0.28 * s2);
+        this.to('elL', -1.6 * s2 - 0.3 * (1 - s2));
+        P.headRY += Math.sin(span(0.2, 0.85) * TAU) * 0.34 * s2 * f;
+        P.headRX -= 0.06 * s2 * f;
+        break;
+      }
+      case 'shoulder': {
+        // the musket swung onto the shoulder, a swagger of the hips from side to side, and down again
+        const sh = span(0.08, 0.28) * (1 - span(0.78, 0.95));
+        this.to('shRX', -0.35);
+        this.to('shRZ', -0.2);
+        this.to('elR', -2.35 * sh - 0.3 * (1 - sh));
+        this.wFlip = -0.95 * sh * f;
+        const sway = Math.sin(span(0.25, 0.8) * TAU * 1.5) * sh;
+        P.hipsRZ += 0.07 * sway * f;
+        P.spineRZ -= 0.05 * sway * f;
+        P.headRZ += 0.04 * sway * f;
+        break;
+      }
+      case 'beard': {
+        // the free hand strokes the beard twice, the head tipped back a little, thinking
+        const b = span(0.1, 0.28) * (1 - span(0.78, 0.94));
+        const stroke = Math.sin(span(0.28, 0.78) * TAU * 2) * b;
+        this.to('shLX', -1.45 * b);
+        this.to('shLZ', -0.62 * b);
+        this.to('elL', -2.3 * b - 0.3 * (1 - b) + 0.12 * stroke);
+        P.headRX -= 0.1 * b * f;
+        P.headRY -= 0.08 * b * f;
+        break;
+      }
+      case 'brim': {
+        // two fingers to the tricorn's brim and a short nod to the camera
+        const b = span(0.12, 0.35) * (1 - span(0.7, 0.92));
+        const nod = bump(0.5, 0.1);
+        this.to('shLX', -2.3 * b);
+        this.to('shLZ', 0.0);
+        this.to('elL', -1.85 * b - 0.3 * (1 - b));
+        P.headRX += 0.14 * nod * f;
+        if (fp > 0.45) this.browUp = Math.max(this.browUp, 0.08 * b);
+        break;
+      }
       case 'cuff':
         // ACE: the cuff straightened (one tug, a look at it)
         this.cuffPose(this.tgt, fp, f);

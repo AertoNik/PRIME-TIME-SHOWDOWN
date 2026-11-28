@@ -57,14 +57,15 @@ const manifest = JSON.parse(read('scripts/art/manifest.json')) as Manifest;
 const SIGNATURES = (Object.keys(CARDS) as CardId[]).filter((id) => CARDS[id].exclusive);
 const collection = [...UNIVERSAL_CARDS, ...SIGNATURES, ...NEW_CARDS];
 const withArt = Object.keys(CARD_ART) as CardId[];
-check('the collection is 33 cards: 6 basic + 9 signature + 18 bought', collection.length === 33 && new Set(collection).size === 33 && UNIVERSAL_CARDS.length === 6 && SIGNATURES.length === 9 && NEW_CARDS.length === 18);
+// (Beta 2.8: + FLINT's BROADSIDE — 34 cards, 10 signatures)
+check('the collection is 34 cards: 6 basic + 10 signature + 18 bought', collection.length === 34 && new Set(collection).size === 34 && UNIVERSAL_CARDS.length === 6 && SIGNATURES.length === 10 && NEW_CARDS.length === 18);
 check(
   'every collection card has exactly one picture and nothing else has one (the boss card DIRECTOR\'S CUT is drawn)',
-  withArt.length === 33 && collection.every((id) => CARD_ART[id]) && withArt.every((id) => collection.includes(id)) && !CARD_ART.directors_cut,
+  withArt.length === 34 && collection.every((id) => CARD_ART[id]) && withArt.every((id) => collection.includes(id)) && !CARD_ART.directors_cut,
 );
-check('each picture is named by the card\'s real id (no card borrows another\'s picture)', withArt.every((id) => CARD_ART[id] === id) && new Set(Object.values(CARD_ART)).size === 33);
+check('each picture is named by the card\'s real id (no card borrows another\'s picture)', withArt.every((id) => CARD_ART[id] === id) && new Set(Object.values(CARD_ART)).size === 34);
 const originals = (fs.readdirSync('PRIME_TIME_1_9_9_CARDS') as string[]).filter((f) => f.toLowerCase().endsWith('.png'));
-check('the owner\'s folder holds 33 PNGs, one per card id, no duplicate, nothing missing', originals.length === 33 && originals.every((f) => CARD_ART[f.slice(0, -4) as CardId] === f.slice(0, -4)));
+check('the owner\'s folder holds 34 PNGs, one per card id, no duplicate, nothing missing', originals.length === 34 && originals.every((f) => CARD_ART[f.slice(0, -4) as CardId] === f.slice(0, -4)));
 
 // ----------------------------------------------------------- the copies and the manifest
 const sizes = Object.entries(manifest.card.sizes);
@@ -91,7 +92,7 @@ for (const id of withArt) {
 }
 check('every card has its sm and md WebP copy, byte-identical to the manifest', filesOk);
 check('the manifest\'s originals are the owner\'s PNGs byte for byte (SHA-256)', shaOk);
-check('one geometry for all 33: the frame box 0.70 and the gem room CARD_PAD (sm 255×375, md 425×624)', geomOk);
+check('one geometry for all 34: the frame box 0.70 and the gem room CARD_PAD (sm 255×375, md 425×624)', geomOk);
 check('the geometry is the same in the script, the module and the CSS', manifest.card.frameRatio === CARD_FRAME.ratio && JSON.stringify(manifest.card.pad) === JSON.stringify(CARD_PAD));
 check('light files for phones: a card ≤ 60 KB (sm) / ≤ 110 KB (md)', weightOk);
 const total = Object.values(manifest.cards).reduce((a, c) => a + Object.values(c.out).reduce((x, o) => x + o.bytes, 0), 0);
@@ -152,9 +153,9 @@ check('no copy of an original PNG ships with the game (public/ holds WebP only)'
 
 // ----------------------------------------------------------- arena previews
 {
-  const want: Record<string, string> = { original: 'original_prime_arena.png', casino: 'luxury_casino_set.png', backlot: 'prime_movie_backlot.png', graveyard: 'cursed_cemetery_set.png', holiday: 'new_year_studio_set.png', newsroom: 'neon_newsroom.png' };
+  const want: Record<string, string> = { original: 'original_prime_arena.png', casino: 'luxury_casino_set.png', backlot: 'prime_movie_backlot.png', graveyard: 'cursed_cemetery_set.png', holiday: 'new_year_studio_set.png', newsroom: 'neon_newsroom.png', pirate: 'pirate_broadcast.png' };
   const mapped = Object.entries(want).every(([id, png]) => manifest.arenas[id]?.src === `PRIME_TIME_1_9_9_ARENA_PREVIEWS/${png}` && ARENA_PREVIEWS[id as keyof typeof ARENA_PREVIEWS] === id);
-  check('the six previews map to their real sets (original, casino, backlot, graveyard, holiday, newsroom)', mapped && Object.keys(ARENA_PREVIEWS).length === 6 && Object.keys(manifest.arenas).length === 6);
+  check('the seven previews map to their real sets (original, casino, backlot, graveyard, holiday, newsroom; Beta 2.8: + pirate)', mapped && Object.keys(ARENA_PREVIEWS).length === 7 && Object.keys(manifest.arenas).length === 7);
   let ok = true;
   for (const id of Object.keys(want)) {
     const m = manifest.arenas[id];
@@ -163,7 +164,7 @@ check('no copy of an original PNG ships with the game (public/ holds WebP only)'
     if (!m || sha(m.src) !== m.sha256 || !wh || wh[0] !== 480 || wh[1] !== 264 || sha(p) !== m.out.sm.sha256 || m.out.sm.bytes > 80 * 1024) ok = false;
   }
   check('each preview: one 480×264 WebP (1.815, like every preview box), the owner\'s original untouched, ≤ 80 KB', ok && !fs.existsSync('public/arenas/md'));
-  check('the six use the picture; HAUNTED PRIME SET and RANDOM keep their drawings', Object.keys(want).every((id) => ARENA_ART[id as keyof typeof ARENA_ART].startsWith('<img class="arena-img"') && ARENA_ART[id as keyof typeof ARENA_ART].includes(arenaPreviewUrl(id as keyof typeof ARENA_ART)!)) && ARENA_ART.haunted.startsWith('<svg') && ARENA_ART.random.startsWith('<svg') && ARENA_ORDER.length === 7);
+  check('the seven use the picture; HAUNTED PRIME SET and RANDOM keep their drawings', Object.keys(want).every((id) => ARENA_ART[id as keyof typeof ARENA_ART].startsWith('<img class="arena-img"') && ARENA_ART[id as keyof typeof ARENA_ART].includes(arenaPreviewUrl(id as keyof typeof ARENA_ART)!)) && ARENA_ART.haunted.startsWith('<svg') && ARENA_ART.random.startsWith('<svg') && ARENA_ORDER.length === 8);
   const hol = arenaById('holiday');
   check(
     'a preview never opens a set: HOLIDAY BROADCAST stays locked outside WINTER SHOWDOWN (default / Halloween), open in it',

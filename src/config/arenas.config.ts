@@ -5,11 +5,11 @@
 // selection rules: src/meta/ArenaSelection.ts. Guide: docs/ARENAS.md.
 // Alpha 1.7.5: the one exception is GRAVEYARD BROADCAST — its `covers` stand on the
 // fighting floor itself (destructible tombstones, columns and pumpkins; see COVER_TUNING).
-// (1.9.7: HOLIDAY BROADCAST; 1.9.8: NEON NEWSROOM — the same cover system, their own pieces.)
+// (1.9.7: HOLIDAY BROADCAST; 1.9.8: NEON NEWSROOM; Beta 2.8: PIRATE BROADCAST — the same cover system, their own pieces.)
 import { ARENA } from './balance';
 import type { ThemeId } from './themes.config';
 
-export type ArenaId = 'original' | 'casino' | 'backlot' | 'haunted' | 'graveyard' | 'holiday' | 'newsroom';
+export type ArenaId = 'original' | 'casino' | 'backlot' | 'haunted' | 'graveyard' | 'holiday' | 'newsroom' | 'pirate';
 /** What the player picked: a stage or a random available one. */
 export type ArenaPref = ArenaId | 'random';
 
@@ -35,7 +35,12 @@ export type PropKind =
   | 'onAirSign'
   | 'newsCam'
   | 'monitor'
-  | 'tallyLamp';
+  | 'tallyLamp'
+  // Beta 2.8 — PIRATE BROADCAST
+  | 'helmWheel'
+  | 'shipLantern'
+  | 'deckCannon'
+  | 'deckBarrel';
 
 export interface ArenaPropDef {
   kind: PropKind;
@@ -67,7 +72,12 @@ export type CoverKind =
   | 'newsdesk'
   | 'techpanel'
   | 'rack'
-  | 'pedestal';
+  | 'pedestal'
+  // Beta 2.8 — PIRATE BROADCAST: two lashed barrels, a stack of cargo crates, a ship's capstan, a treasure chest on a barrel
+  | 'barrels'
+  | 'crates'
+  | 'capstan'
+  | 'chest';
 
 export interface ArenaCoverDef {
   kind: CoverKind;
@@ -398,9 +408,64 @@ export const ARENAS: Record<ArenaId, ArenaDef> = {
     themeTint: 0.35,
     colors: { a: '#3ae6ff', b: '#8a4dff', ink: '#060b22' },
   },
+
+  // Beta 2.8 — PIRATE BROADCAST: a PERMANENT set (every day, every mode, RANDOM, PRIME LEAGUE and LIVE DUELS). Not a ship
+  // at sea: PRIME TIME's biggest studio dressed as a pirate ship — the fighting floor is the main deck, the barrier its
+  // bulwarks, the stern castle with the helm, masts, rigging and sails stand behind the far barrier, painted theatre waves
+  // rock along the sides, and the studio around it all stays in sight (spotlight trusses, LED boards, the live screen in a
+  // captain's frame, the audience). Destructible cover by the GRAVEYARD system (src/combat/Covers.ts) in NEON NEWSROOM's
+  // proven places and sizes: two lashed barrels beside the centre lane, cargo crates in front of the spawns, ship's capstans
+  // against the side walls and treasure chests on barrels near the corners. WINTER SHOWDOWN dresses it in the same scene
+  // (garlands on the rigging, lanterns, small trees, gifts, snow) — the cover and the fight never change with the season.
+  pirate: {
+    id: 'pirate',
+    name: 'PIRATE BROADCAST',
+    show: 'HIGH SEAS SHOWDOWN',
+    description: 'Пиратский эфир PRIME TIME: студия, превращённая в палубу корабля — мачты, паруса, штурвал, пушки и театральные волны вокруг. Укрытия — бочки, ящики, кабестаны и сундуки — можно разбить.',
+    availability: { kind: 'permanent' },
+    caption: 'NEXT BROADCAST — PIRATE BROADCAST',
+    props: [
+      { kind: 'helmWheel', x: 0, z: -N - 0.3, hp: 1, respawn: 0, radius: 1.6, reactive: true, cooldown: 2.2 },
+      { kind: 'shipLantern', x: -2.6, z: -N - 0.15, hp: 1, respawn: 0 },
+      { kind: 'shipLantern', x: 2.6, z: -N - 0.15, hp: 1, respawn: 0 },
+      { kind: 'deckCannon', x: -CX - 0.15, z: -CZ - 0.15, hp: 3, respawn: 0, radius: 1.3, reactive: true, cooldown: 0.45 },
+      { kind: 'deckCannon', x: CX + 0.15, z: -CZ - 0.15, hp: 3, respawn: 0, radius: 1.3, reactive: true, cooldown: 0.45 },
+      { kind: 'shipLantern', x: -W - 0.15, z: -2.2, hp: 1, respawn: 0 },
+      { kind: 'shipLantern', x: W + 0.15, z: -2.2, hp: 1, respawn: 0 },
+      { kind: 'deckBarrel', x: -W - 0.15, z: 1.9, hp: 1, respawn: 0 },
+      { kind: 'deckBarrel', x: W + 0.15, z: 1.9, hp: 1, respawn: 0 },
+    ],
+    // NEON NEWSROOM's places and body classes (proven passages: ≥ 0.5 m between pieces beside a fighter, ≥ 0.3 m between a
+    // piece and the barrier): point-symmetric — each piece has its twin at (−x, −z); the centre lane stays open
+    covers: [
+      { kind: 'barrels', x: 2.2, z: 0.55, yaw: 0.35 },
+      { kind: 'barrels', x: -2.2, z: -0.55, yaw: 0.35 },
+      { kind: 'crates', x: 1.77, z: -3.2, yaw: -0.2 },
+      { kind: 'crates', x: -1.77, z: 3.2, yaw: -0.2 },
+      { kind: 'capstan', x: -3.35, z: -2.6 },
+      { kind: 'capstan', x: 3.35, z: 2.6 },
+      { kind: 'chest', x: 3.3, z: -5.0 },
+      { kind: 'chest', x: -3.3, z: 5.0 },
+    ],
+    // warm lantern light first: an amber key, a golden fill and a sea-teal fill from the painted waves, a magenta rim of
+    // the studio; a little fog of the stage smoke
+    lighting: {
+      hemiSky: 0xffe2c0,
+      hemiGround: 0x1a1020,
+      key: 0xfff4e6,
+      fillA: 0xffbc66,
+      fillB: 0x2ad0c8,
+      rim: 0xff5a8a,
+      fog: 0x0a0c18,
+      intensity: { hemi: 1.15, key: 2.25, fill: 0.9, rim: 1.2 },
+    },
+    themeTint: 0.3,
+    nativeSeason: 'winter',
+    colors: { a: '#e8b04a', b: '#8a1f2e', ink: '#120a0c' },
+  },
 };
 
-export const ARENA_ORDER: ArenaId[] = ['original', 'casino', 'backlot', 'haunted', 'graveyard', 'holiday', 'newsroom'];
+export const ARENA_ORDER: ArenaId[] = ['original', 'casino', 'backlot', 'haunted', 'graveyard', 'holiday', 'newsroom', 'pirate'];
 
 export function isArenaId(v: unknown): v is ArenaId {
   return typeof v === 'string' && v in ARENAS;

@@ -147,6 +147,7 @@ export class LeagueRuntime {
     const api = this.api();
     if (!api || this.access() !== 'ready') return null;
     this.me = await api.me();
+    this.keepLevels();
     this.takeEarned();
     this.emit();
     return this.me;
@@ -155,8 +156,64 @@ export class LeagueRuntime {
   setMe(me: LeagueMe | undefined): void {
     if (!me) return;
     this.me = me;
+    this.keepLevels();
     this.takeEarned();
     this.emit();
+  }
+
+  // ------------------------------------------------------- Beta 2.8 — FIGHTER PROGRESSION
+  /**
+   * The STORED level (0–10; shown +1) of `fighter` as the server last told this signed-in PRIME ID — this page's answer,
+   * or the copy kept for the same account when the page has not asked yet (a reload before the league answers). A
+   * guest, another account or a fighter the server never mentioned: 0. Used only for PvE fights (Game.launch); a
+   * league or LIVE fight never reads it.
+   */
+  levelOf(fighter: FighterId): number {
+    const uid = this.g.account?.api?.userId ?? null;
+    if (!uid || this.access() !== 'ready') return 0;
+    const ups = this.me?.upgrades ?? this.cachedLevels(uid);
+    const cap = LEAGUE.upgrades.maxLevel;
+    const v = Math.floor(Number(ups?.[fighter] ?? 0));
+    return Number.isFinite(v) ? Math.max(0, Math.min(cap, v)) : 0;
+  }
+
+  /**
+   * One level of `fighter` for PRIME TOKENS: the server decides (ownership, league step, price, balance) and answers
+   * with the new level and balance, which this page takes as they are; `op` makes a repeat harmless.
+   */
+  async upgrade(fighter: FighterId): Promise<{ level: number; tokens: number; duplicate: boolean }> {
+    const api = this.api();
+    if (!api || this.access() !== 'ready') throw new Error('league_unavailable');
+    const r = await api.upgrade(fighter, 'up_' + fighter + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
+    if (this.me) {
+      this.me.upgrades = { ...this.me.upgrades, [fighter]: r.level };
+      this.me.tokens = r.tokens;
+      this.keepLevels();
+      this.emit();
+    }
+    return { level: r.level, tokens: r.tokens, duplicate: !!r.duplicate };
+  }
+
+  private static readonly LEVELS_KEY = 'primetime-fighter-levels-v1';
+
+  /** The server's levels of this account, kept on this device for the next page load (looks-ahead only, never trusted by the server). */
+  private keepLevels(): void {
+    const uid = this.g.account?.api?.userId ?? null;
+    if (!uid || !this.me) return;
+    try {
+      localStorage.setItem(LeagueRuntime.LEVELS_KEY, JSON.stringify({ uid, ups: this.me.upgrades ?? {} }));
+    } catch {
+      /* this page only */
+    }
+  }
+
+  private cachedLevels(uid: string): Record<string, number> | null {
+    try {
+      const v = JSON.parse(localStorage.getItem(LeagueRuntime.LEVELS_KEY) ?? 'null') as { uid?: string; ups?: Record<string, number> } | null;
+      return v && v.uid === uid && v.ups && typeof v.ups === 'object' ? v.ups : null;
+    } catch {
+      return null;
+    }
   }
 
   /**
