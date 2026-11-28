@@ -164,8 +164,10 @@ export class PrepScreen implements Screen {
     const holiday = def?.id === 'holiday';
     // Alpha 1.9.8: NEON NEWSROOM — the champion is fought in the Original Prime Arena, as on the New Year set
     const newsroom = def?.id === 'newsroom';
-    const where = holiday ? 'В праздничной студии' : newsroom ? 'В студии новостей' : 'На кладбище';
-    const pieces = holiday ? 'подарки, снежные пушки, часовые колонны и пульты студии' : newsroom ? 'столы ведущих, технические панели, стойки оборудования и камеры' : 'надгробия, колонны и тыквы';
+    // Beta 2.8: PIRATE BROADCAST — its own pieces; the champion is fought in the Original Prime Arena, as on the newsroom
+    const pirate = def?.id === 'pirate';
+    const where = holiday ? 'В праздничной студии' : newsroom ? 'В студии новостей' : pirate ? 'На пиратской палубе' : 'На кладбище';
+    const pieces = holiday ? 'подарки, снежные пушки, часовые колонны и пульты студии' : newsroom ? 'столы ведущих, технические панели, стойки оборудования и камеры' : pirate ? 'связки бочек и ящиков, кабестаны и сундуки' : 'надгробия, колонны и тыквы';
     const coverSets = availableArenas(g.events.themeId).filter((id) => !!arenaById(id).covers?.length).map((id) => arenaById(id).show);
     const note =
       this.mode.kind === 'survival'
@@ -173,7 +175,7 @@ export class PrepScreen implements Screen {
         : this.mode.kind === 'challenge'
           ? `Правила испытания одинаковы в любом павильоне.${covers ? ` ${where} стоят разрушаемые укрытия.` : ''}`
           : this.mode.kind === 'boss'
-            ? `Чемпион оформит павильон в стиле LEGENDARY SHOWDOWN — ${halloween ? 'HALLOWEEN SPECIAL' : 'CHAMPIONSHIP EDITION'}.${covers || randomCovers ? (holiday || newsroom ? ' Среди укрытий чемпион не выступает: бой пройдёт в ORIGINAL PRIME ARENA.' : covers ? ' Среди надгробий чемпион не выступает: вместо кладбища бой пройдёт в HAUNTED PRIME SET.' : ' Среди укрытий чемпион не выступает: кладбище заменит HAUNTED PRIME SET, другие павильоны с укрытиями — ORIGINAL PRIME ARENA.') : ''}`
+            ? `Чемпион оформит павильон в стиле LEGENDARY SHOWDOWN — ${halloween ? 'HALLOWEEN SPECIAL' : 'CHAMPIONSHIP EDITION'}.${covers || randomCovers ? (holiday || newsroom || pirate ? ' Среди укрытий чемпион не выступает: бой пройдёт в ORIGINAL PRIME ARENA.' : covers ? ' Среди надгробий чемпион не выступает: вместо кладбища бой пройдёт в HAUNTED PRIME SET.' : ' Среди укрытий чемпион не выступает: кладбище заменит HAUNTED PRIME SET, другие павильоны с укрытиями — ORIGINAL PRIME ARENA.') : ''}`
             : covers
               ? `${where} стоят разрушаемые укрытия: ${pieces} останавливают выстрелы, пока их не разобьют.`
               : randomCovers
