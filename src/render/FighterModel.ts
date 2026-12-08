@@ -132,11 +132,72 @@ export const EYESHADE = { arc: 1.22, reach: 1.36, wide: 1.04, inner: 0.95, thick
 // ------------------------------------------------------------ primitives
 const sph = (r: number, w = 18, h = 14) => new SphereGeometry(r, w, h);
 const cap = (r: number, len: number, rs = 14) => new CapsuleGeometry(r, len, 5, rs, 1);
-const rbox = (w: number, h: number, d: number, rad?: number) =>
-  new RoundedBoxGeometry(w, h, d, 3, rad ?? Math.min(w, h, d) * 0.3);
+const rbox = (w: number, h: number, d: number, rad?: number) => roundedBox(w, h, d, 3, rad ?? Math.min(w, h, d) * 0.3);
 /** Beta 2.7.5: a rounded box with one rounding step (108 triangles, not 588) — for the small trims of a look (pleats,
  *  fringe, engraving), where the full rounding is never seen and only costs triangles on a phone. */
-const rboxLo = (w: number, h: number, d: number, rad?: number) => new RoundedBoxGeometry(w, h, d, 1, rad ?? Math.min(w, h, d) * 0.3);
+const rboxLo = (w: number, h: number, d: number, rad?: number) => roundedBox(w, h, d, 1, rad ?? Math.min(w, h, d) * 0.3);
+
+/**
+ * Beta 2.9 FINAL POLISH — three's RoundedBoxGeometry, drawn exactly the same (the same triangles in the same order, every
+ * corner with the same position and normal bit for bit — the same arithmetic in the same order) without what a rig never
+ * uses:
+ *   – its UVs (PartSet.add dropped them);
+ *   – the unit box rebuilt for every box: its corner signs and normals depend on the segment count only (worked out once);
+ *   – its un-indexing: three expands the box to separate triangles (1 764 vertices for 3 rounding steps) only for UV seams
+ *     a rig drops; the box's own index keeps one vertex per grid point (384) — 4.6× fewer vertices to build, keep in
+ *     memory, upload and run through the vertex shader (every fighter on screen, its outline and its shadow).
+ * Rounded boxes were ≈ 40 % of building a look's geometry. scripts/geo29-check.ts compares the triangles with three's.
+ */
+const rboxTemplates = new Map<number, { sign: Float32Array; normal: Float64Array; index: Uint16Array | Uint32Array }>();
+export function roundedBox(width: number, height: number, depth: number, segments: number, radius: number): BufferGeometry {
+  if (segments < 1) return new RoundedBoxGeometry(width, height, depth, segments, radius);
+  let t = rboxTemplates.get(segments);
+  if (!t) {
+    const total = segments * 2 + 1;
+    const unit = new BoxGeometry(1, 1, 1, total, total, total);
+    const pos = unit.getAttribute('position').array as Float32Array;
+    const half = 0.5 / total;
+    const sign = new Float32Array(pos.length);
+    const normal = new Float64Array(pos.length);
+    const n = new Vector3();
+    for (let i = 0; i < pos.length; i += 3) {
+      n.fromArray(pos, i);
+      sign[i] = Math.sign(n.x);
+      sign[i + 1] = Math.sign(n.y);
+      sign[i + 2] = Math.sign(n.z);
+      n.x -= Math.sign(n.x) * half;
+      n.y -= Math.sign(n.y) * half;
+      n.z -= Math.sign(n.z) * half;
+      n.normalize();
+      normal[i] = n.x;
+      normal[i + 1] = n.y;
+      normal[i + 2] = n.z;
+    }
+    t = { sign, normal, index: (unit.index!.array as Uint16Array | Uint32Array).slice() };
+    unit.dispose();
+    rboxTemplates.set(segments, t);
+  }
+  radius = Math.min(width / 2, height / 2, depth / 2, radius);
+  const bx = width * 0.5 - radius;
+  const by = height * 0.5 - radius;
+  const bz = depth * 0.5 - radius;
+  const { sign, normal } = t;
+  const P = new Float32Array(sign.length);
+  const N = new Float32Array(sign.length);
+  for (let i = 0; i < sign.length; i += 3) {
+    P[i] = bx * sign[i] + normal[i] * radius;
+    P[i + 1] = by * sign[i + 1] + normal[i + 1] * radius;
+    P[i + 2] = bz * sign[i + 2] + normal[i + 2] * radius;
+    N[i] = normal[i];
+    N[i + 1] = normal[i + 1];
+    N[i + 2] = normal[i + 2];
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(P, 3));
+  g.setAttribute('normal', new BufferAttribute(N, 3));
+  g.setIndex(new BufferAttribute(t.index.slice(), 1));
+  return g;
+}
 const cyl = (rt: number, rb: number, h: number, seg = 18) => new CylinderGeometry(rt, rb, h, seg, 1);
 const tor = (R: number, tube: number, arc = Math.PI * 2, ts = 26) => new TorusGeometry(R, tube, 8, ts, arc);
 const cone = (r: number, h: number, seg = 10) => new ConeGeometry(r, h, seg, 1);
@@ -724,7 +785,8 @@ class Bones {
   g(n: BoneName) {
     return this.get(n).glow;
   }
-  build(): Record<BoneName, BoneGeo> {
+  /** The merged geometry of every bone — one bone a step (rigGeometrySteps). */
+  *buildSteps(): Generator<void, Record<BoneName, BoneGeo>, void> {
     const names: BoneName[] = [
       'pelvis',
       'torso',
@@ -749,6 +811,7 @@ class Bones {
     for (const n of names) {
       const b = this.map.get(n);
       out[n] = { toon: b ? b.toon.build() : null, glow: b ? b.glow.build() : null };
+      if (b) yield;
     }
     return out;
   }
@@ -814,9 +877,49 @@ function lookMaterials(look: LookDef): (bone: BoneName) => { def: number; classi
   };
 }
 
+/** Looks whose rig geometry is being built a slice at a time (buildRigGeometrySlice). */
+const building = new Map<string, Generator<void, RigGeometry, void>>();
+
+/** A look's rig geometry (built once per look, then shared by every rig of it). */
 export function getRigGeometry(lookId: string): RigGeometry {
   const cached = geoCache.get(lookId);
   if (cached) return cached;
+  // one started in slices is finished here (the very same steps — the same geometry)
+  const it = building.get(lookId) ?? rigGeometrySteps(lookId);
+  building.delete(lookId);
+  let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value;
+}
+
+/**
+ * Beta 2.9 FINAL POLISH: a look's rig geometry built a slice at a time — steps of the build until `budget` ms are spent
+ * (at least one step); true once it is ready (in the cache). Building a look took 25–240 ms in one piece; the menus'
+ * portrait queue (Game.pumpPortraits) builds it this way, a slice a frame, so no frame carries the whole build.
+ */
+export function buildRigGeometrySlice(lookId: string, budget: number): boolean {
+  if (geoCache.has(lookId)) return true;
+  let it = building.get(lookId);
+  if (!it) {
+    it = rigGeometrySteps(lookId);
+    building.set(lookId, it);
+  }
+  const t = performance.now();
+  for (;;) {
+    if (it.next().done) {
+      building.delete(lookId);
+      return true;
+    }
+    if (performance.now() - t >= budget) return false;
+  }
+}
+
+/**
+ * The build itself, as steps (`yield` between the body's parts, the bones' merges, the finishing passes). Each step is
+ * plain synchronous work on this look's own parts: drawn to the end in one go (getRigGeometry) or a slice at a time
+ * (buildRigGeometrySlice), it makes the same geometry — `npm run geo29` checks every look against the accepted build.
+ */
+function* rigGeometrySteps(lookId: string): Generator<void, RigGeometry, void> {
   const look = LOOKS[lookId];
   const d = DIMS[look.body];
   const B = new Bones();
@@ -938,6 +1041,7 @@ export function getRigGeometry(lookId: string): RigGeometry {
       P.add(rbox(0.05, 0.1, 0.02, 0.008), leather, { p: [at[0] - 0.012, 0.06, at[2] - 0.03], r: [0, 0, 0.1] }, 1, MAT.gloss);
     }
   }
+  yield;
 
   // ----------------------------------------------------------------- legs
   for (const side of ['L', 'R'] as const) {
@@ -1045,6 +1149,7 @@ export function getRigGeometry(lookId: string): RigGeometry {
     const col = tor(sr * 1.05, 0.04);
     col.rotateX(Math.PI / 2);
     F.add(col, shade(sm, 0.7), { p: [0, g + 0.11 + upH, 0.0] });
+    yield;
   }
 
   // ---------------------------------------------------------------- torso
@@ -1769,6 +1874,7 @@ export function getRigGeometry(lookId: string): RigGeometry {
       T.add(rbox(0.09, 0.11, 0.03, 0.02), 0xffd76a, { p: [0, d.neckY - 0.25, torsoR(d, d.neckY - 0.25) * d.depth + 0.05] });
     }
   }
+  yield;
 
   // ----------------------------------------------------------------- arms
   const sleeveMain = look.top.style === 'vest' || look.top.style === 'puffer' || look.top.style === 'pads' ? skin : look.top.main;
@@ -1971,6 +2077,7 @@ export function getRigGeometry(lookId: string): RigGeometry {
       for (const dx of [-0.32, 0.3]) F.add(rbox(hr * 0.42, hr * 0.24, hr * 1.36, hr * 0.1), 0xf1c64e, { p: [dx * hr, hy - hr * 0.6, hr * 0.12] });
       B.g(side === 'L' ? 'foreArmL' : 'foreArmR').add(sph(hr * 0.13, 8, 6), 0xff2a44, { p: [0.3 * hr, hy - hr * 0.6, hr * 0.8] }, GLOW * 0.5);
     }
+    yield;
   }
 
   // ----------------------------------------------------------------- head
@@ -2009,6 +2116,7 @@ export function getRigGeometry(lookId: string): RigGeometry {
     H.add(cyl(0.018, 0.024, R * 0.55, 8), shade(metal, 0.7), { p: [R * 0.32, cy + R * 1.1, -0.02] });
     HG.add(sph(0.055, 12, 10), look.glow, { p: [R * 0.32, cy + R * 1.4, -0.02] }, GLOW);
   }
+  yield;
   if (!look.robot) {
     const H = B.t('head');
     const HG = B.g('head');
@@ -2566,6 +2674,7 @@ export function getRigGeometry(lookId: string): RigGeometry {
       H.add(rbox(0.06, 0.014, 0.014, 0.005), 0xf1c64e, { p: [0, cy + gy + 0.012, faceZ(0, gy) + 0.05] });
     }
   }
+  yield;
 
   // ------------------------------------------------------- face (separate)
   const eyeY = -0.04;
@@ -2676,6 +2785,7 @@ export function getRigGeometry(lookId: string): RigGeometry {
       mouthOpen.add(fo, 0xfbf6f0, { p: [s * 0.03, 0.016, 0.02] });
     }
   }
+  yield;
 
   // --------------------------------------------------------------- weapons
   let muzzleR: V3 | null = null;
@@ -3058,6 +3168,7 @@ export function getRigGeometry(lookId: string): RigGeometry {
     cuffRing.rotateX(Math.PI / 2);
     FG.add(cuffRing, gl, { p: [0, -d.foreArm * 0.8, 0] }, GLOW);
   }
+  yield;
 
   // Alpha 1.9.7 (CRAX): the brass wind-up key on his back (its own bone — it turns slowly, and fast when he winds the
   // clock) and two brass gears beside it on the tunic
@@ -3198,14 +3309,16 @@ export function getRigGeometry(lookId: string): RigGeometry {
     W.add(tor(0.05, 0.011, Math.PI * 2, 16), gold, { p: [0, 0.13, 0.48] });
     W.add(tor(0.02, 0.005, Math.PI * 2, 10), gold, { p: [0, -0.175, -0.11], r: [0, Math.PI / 2, 0] });
   }
+  yield;
 
   // Alpha 1.6.5 — the robot's face lives on its visor: amber eye slots (they blink like eyes),
   // a red «X X» when it is knocked out (powered down), visor brows, a speaker LED for a mouth
   const face = look.robot ? robotFace(look, R, cy) : null;
+  const bones = yield* B.buildSteps();
   const geo: RigGeometry = {
     look,
     dims: d,
-    bones: B.build(),
+    bones,
     eyes: (face?.eyes ?? eyes).build()!,
     koEyes: (face?.koEyes ?? koEyes).build()!,
     brows: (face?.brows ?? brows).build()!,
@@ -3219,13 +3332,20 @@ export function getRigGeometry(lookId: string): RigGeometry {
     weaponHand: [0, -d.foreArm - d.handR * 0.5, 0.0],
   };
   // Beta 2.3 (Opus): limbs that taper (see taperLimbs) — before the trouser leg is tucked into the boot
-  if (!RIG_BUILD.legacy21 && !RIG_BUILD.v22) taperLimbs(geo, d);
+  yield;
+  if (!RIG_BUILD.legacy21 && !RIG_BUILD.v22) yield* taperLimbs(geo, d);
   // Beta 2.2: the trouser leg tucked into the boot, and the boot's shaft following the shin (see tuckShin, bootMorphs)
   const style = look.pants.style;
   const legR = d.legR * (style === 'cargo' ? 1.18 : style === 'track' ? 1.08 : 0.96);
   if (!RIG_BUILD.legacy21) {
-    for (const b of ['shinL', 'shinR'] as const) if (geo.bones[b].toon) tuckShin(geo.bones[b].toon!, d, look);
-    for (const b of ['footL', 'footR'] as const) if (geo.bones[b].toon) bootMorphs(geo.bones[b].toon!, legR);
+    for (const b of ['shinL', 'shinR'] as const) {
+      if (geo.bones[b].toon) tuckShin(geo.bones[b].toon!, d, look);
+      yield;
+    }
+    for (const b of ['footL', 'footR'] as const) {
+      if (geo.bones[b].toon) bootMorphs(geo.bones[b].toon!, legR);
+      yield;
+    }
   }
   // Eye / mouth parts were authored relative to their pivots, so blink and
   // expression scaling happen around the right point.
@@ -3266,7 +3386,8 @@ export const RIG_BUILD = { legacy21: false, v22: false };
  * width at the cuff and the glove (the hands keep their size). Lengths, joints and pivots are unchanged; a stripe or a
  * pocket follows the cloth instead of floating off a thinner limb. RIG_BUILD.v22 builds the Beta 2.2 shapes (measuring only).
  */
-function taperLimbs(geo: RigGeometry, d: Dims): void {
+/** (one bone a step — rigGeometrySteps) */
+function* taperLimbs(geo: RigGeometry, d: Dims): Generator<void, void, void> {
   const sm = (e0: number, e1: number, x: number) => {
     const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
     return t * t * (3 - 2 * t);
@@ -3312,6 +3433,7 @@ function taperLimbs(geo: RigGeometry, d: Dims): void {
         if (nrm) nrm.needsUpdate = true;
         g.computeBoundingSphere();
       }
+      yield;
     }
   }
 }

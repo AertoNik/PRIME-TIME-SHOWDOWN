@@ -1396,6 +1396,13 @@ export class CombatSystem {
     // the wave throws the aim off: the next regular shot comes a little later (cards are not touched)
     foe.fireTimer = Math.max(foe.fireTimer, 0) + t.aimDelay;
     foe.burstLeft = 0;
+    // Beta 2.9 — the wave staggers: a short slow, so the room it opened is not walked straight back (the champion
+    // half as much). The existing slow: the strongest one counts, a stronger running slow is left as it is.
+    const stagger = t.staggerSlow * (foe.side === 1 && m.boss ? 0.5 : 1);
+    if (foe.slow <= 0 || foe.slowAmount <= stagger) {
+      foe.slow = Math.max(foe.slow, t.stagger);
+      foe.slowAmount = stagger;
+    }
   }
 
   /** CABLE SNARE landed: hold the target near this spot (shorter and looser on the champion). */
@@ -1521,7 +1528,7 @@ export class CombatSystem {
       // Alpha 1.6 STAGE BARRIER: a screen stops projectiles of both sides
       const screen = m.objects.barrierHit(p);
       if (screen) {
-        m.objects.damageBarrier(screen, p.damage, p.x, p.z);
+        m.objects.damageBarrier(screen, p.damage, p.x, p.z, p.owner);
         m.emit({ type: 'impact', side: p.owner, x: p.x, z: p.z, kind: 'shield', heavy: p.heavy, weapon: p.weapon });
         p.alive = false;
         continue;

@@ -3,7 +3,7 @@ import { arenaById, type ArenaId, type ArenaPref } from '../config/arenas.config
 import { MATCH } from '../config/balance';
 import { CARDS } from '../config/cards';
 import { eventSettings, type EventSettings } from '../config/events.config';
-import { FIGHTERS, RIVALS } from '../config/fighters';
+import { FIGHTERS, FIGHTER_ORDER, RIVALS } from '../config/fighters';
 import { challengeById, SURVIVAL } from '../config/modes.config';
 import { ARENA_MUSIC, MENU_MUSIC, type MusicId } from '../config/music.config';
 import { bossById } from '../config/boss.config';
@@ -35,9 +35,10 @@ import { refreshCases } from '../ui/caseUI';
 import { BattleView, type TimeFx } from '../render/BattleView';
 import { CameraRig } from '../render/CameraRig';
 import { ModelCache } from '../render/ModelCache';
-import type { FighterRig } from '../render/FighterModel';
+import { buildRigGeometrySlice, type FighterRig } from '../render/FighterModel';
 import { Vector3, type Object3D } from 'three';
-import { renderPortraits } from '../render/PortraitStudio';
+import { drawPortraits, encodePortrait, renderPortraitsAsync } from '../render/PortraitStudio';
+import { PORTRAIT_PENDING, fillPortrait } from '../ui/dom';
 import { Renderer, type QualitySetting } from '../render/Renderer';
 import { PACED_INTERVAL_S, tooEarly } from '../render/framePacing';
 import { Showcase } from '../render/Showcase';
@@ -185,6 +186,9 @@ export class Game {
   showcase!: Showcase;
   readonly timeFx: TimeFx = { hitstop: 0, slowmo: 0, slowScale: 1 };
   portraits: Record<string, string> = {};
+  /** Beta 2.9: portraits asked for and not drawn yet (drawn one a frame, right before the frame's own render). */
+  private portraitJobs: { look: string; bust: boolean }[] = [];
+  private portraitWait = new Set<string>();
 
   match: Match | null = null;
   paused = false;
@@ -344,7 +348,13 @@ export class Game {
     // Beta 2.6.2: and every effect the fights will show (effect pools, card props) — compiled and drawn once here, behind
     // the loading screen: their first show in a fight froze it for 0.2–1 s (docs/BETA_2_6_2_DEVELOPMENT_REPORT.md)
     if (!(import.meta.env.DEV && new URLSearchParams(location.search).has('nofxwarm'))) this.bootWarm = await this.renderer.warmProgramsAsync(nextFrame);
-    this.portraits = renderPortraits(this.renderer, this.models, ALL_LOOKS);
+    // Beta 2.9: an owned fighter drawn on first use only (the seasonal CRAX) is warmed now too, like every owned one —
+    // its first fight froze the launch for ≈ 230 ms (docs/BETA_2_9_DEVELOPMENT_REPORT.md)
+    const owned = FIGHTER_ORDER.filter((id) => inRoster(this.save.data, id));
+    for (const id of owned) if (!ALL_LOOKS.includes(id)) this.warmRig(this.models.get(this.fighterLook(id)).rig);
+    // the portraits: every look above and what each owned fighter wears (its rig is built and warm by now), the PNG
+    // encoded off the main thread (Beta 2.9: was ≈ 55 ms a portrait on it, behind a loading screen that stood still)
+    this.portraits = await renderPortraitsAsync(this.renderer, this.models, [...new Set([...ALL_LOOKS, ...owned.map((id) => this.fighterLook(id))])]);
     this.title.setProgress(0.85);
     await nextFrame();
 
@@ -518,14 +528,59 @@ export class Game {
     return this.portraitFor(this.fighterLook(id));
   }
 
-  /** A look's portrait, drawn on first use (PRIME SHOP skins); `bust`: the wider PRIME SHOP card framing. */
+  /**
+   * A look's portrait, drawn on first use (PRIME SHOP skins); `bust`: the wider PRIME SHOP card framing.
+   * Beta 2.9: one not drawn yet is queued (drawn one a frame, the PNG encoded off the main thread) and the screen gets
+   * a waiting frame (`PORTRAIT_PENDING` + key → portraitHTML); the picture is put into it when ready. PRIME SHOP's first
+   * opening built 8 rigs and encoded 9 PNGs at once: a 1.1 s freeze.
+   */
   portraitFor(look: string, bust = false): string | undefined {
     const key = bust ? look + '#bust' : look;
-    if (!this.portraits[key] && this.renderer) {
-      const url = renderPortraits(this.renderer, this.models, [look], bust)[look];
-      if (url) this.portraits[key] = url;
+    if (this.portraits[key] || !this.renderer) return this.portraits[key];
+    if (!this.portraitWait.has(key)) {
+      this.portraitWait.add(key);
+      this.portraitJobs.push({ look, bust });
     }
+    return PORTRAIT_PENDING + key;
+  }
+
+  /** A look's portrait as a real picture (waits for it when it is not drawn yet) — for what draws it itself. */
+  async portraitReady(look: string, bust = false): Promise<string | undefined> {
+    const key = bust ? look + '#bust' : look;
+    if (this.portraits[key] || !this.renderer) return this.portraits[key];
+    const c = drawPortraits(this.renderer, this.models, [look], bust)[look];
+    if (!c) return undefined;
+    return this.portraitDone(key, await encodePortrait(c));
+  }
+
+  private portraitDone(key: string, url: string): string {
+    this.portraits[key] ??= url;
+    this.portraitWait.delete(key);
+    fillPortrait(key, this.portraits[key]);
     return this.portraits[key];
+  }
+
+  /**
+   * One queued portrait: drawn now (just before the frame's render, which then covers the studio's corner). A look
+   * whose rig is not built yet has its geometry built a slice a frame, its rig the next frame and its picture the one
+   * after — no frame carries more than one of them (and the PNG is encoded by a worker — PortraitStudio).
+   */
+  private pumpPortraits(): void {
+    const job = this.portraitJobs[0];
+    const key = job.bust ? job.look + '#bust' : job.look;
+    if (!this.portraits[key]) {
+      // the look's geometry a few ms a frame (it took 25–240 ms in one piece), then its rig, then the picture
+      if (!this.models.has(job.look) && !buildRigGeometrySlice(job.look, 6)) return;
+      if (!this.models.has(job.look)) return void this.models.get(job.look);
+      // (a look standing on the menu's stage is drawn from its studio copy — PortraitStudio)
+      if (this.models.get(job.look).rig.root.parent && !this.models.has(job.look, 'studio')) return void this.models.get(job.look, 'studio');
+    }
+    this.portraitJobs.shift();
+    if (this.portraits[key]) return void this.portraitWait.delete(key);
+    const c = drawPortraits(this.renderer, this.models, [job.look], job.bust)[job.look];
+    // (a canvas too small to draw in: asked again by the next screen that shows it)
+    if (!c) return void this.portraitWait.delete(key);
+    void encodePortrait(c).then((url) => this.portraitDone(key, url));
   }
 
   /**
@@ -1698,6 +1753,8 @@ export class Game {
     this.ui.update(dtReal);
     // Nothing to see in a background tab: skip the GPU work. Beta 2.4: nor under a case opening — the show covers the
     // whole frame with its own (opaque) stage, so one 3D picture is drawn at a time (the game goes on updating)
+    // Beta 2.9: a queued portrait — never while a fight runs (a rig built mid-fight is a hitch)
+    if (this.portraitJobs.length && !document.hidden && !caseRendererBusy() && m?.phase !== 'fight') this.pumpPortraits();
     if (!document.hidden && !caseRendererBusy()) this.renderer.render(dtReal);
   }
 

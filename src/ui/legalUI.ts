@@ -2,7 +2,8 @@ import { DEMO_OFFER, DEMO_OFFER_TEXT, TEST_OFFER, TEST_OFFER_TEXT, offerDate, ty
 import type { Game } from '../game/Game';
 import { lang, setLang, tr, type Lang } from '../i18n/lang';
 import { DEFAULT_AGE, ageDecision, countryOptions, needsCountry } from '../net/ageRules';
-import { CONTACT_EMAIL, LEGAL_DOCS, LEGAL_TITLE, legalPath, type LegalDocId } from '../net/legal';
+import { CONTACT_EMAIL, LEGAL_DOCS, LEGAL_TITLE, fetchLegalText, legalPath, legalVersionPath, requiresLegalProof, type LegalDocId, type LegalProof, type LegalSubmission } from '../net/legal';
+import type { LegalInfo } from '../net/PrimeApi';
 import { sha256 } from '../net/sha256';
 import { esc } from './dom';
 
@@ -23,11 +24,15 @@ const DOC_RE = /(?:^|\/)(?:(ru|en)\/)?(terms|privacy|consent|parents)\.html(#.*)
  * Open a document over whatever is on screen (inside the open window, if there is one — closing the
  * document returns to it unchanged). Scrolls on its own; closes with ×, «Закрыть», Esc or a tap outside.
  */
-export function openLegalDoc(g: Game, doc: LegalDocId, docLang: Lang = lang()): void {
+export function openLegalDoc(g: Game, doc: LegalDocId, docLang: Lang = lang(), onDisplayed?: (proof: LegalProof | null) => void): void {
   const { sheet, close } = mountSheet(g);
   let current: { doc: LegalDocId; lang: Lang } = { doc, lang: docLang };
   const render = () => {
     const { doc: d, lang: l } = current;
+    const entry = legalEntry(g, d);
+    const secure = !!entry && requiresLegalProof(d, entry.v);
+    const proof = entry?.hashes ? { version: entry.v, lang: l, sha256: entry.hashes[l] } : null;
+    if (d === doc) onDisplayed?.(null);
     const title = LEGAL_TITLE[d][l];
     sheet.innerHTML = `<div class="legal-card panel">
         <div class="legal-top">
@@ -37,7 +42,7 @@ export function openLegalDoc(g: Game, doc: LegalDocId, docLang: Lang = lang()): 
         </div>
         <div class="legal-body" tabindex="0"><p class="muted">${l === 'en' ? 'Loading…' : 'Загрузка…'}</p></div>
         <div class="legal-foot">
-          <a href="${legalPath(l, d)}" target="_blank" rel="noopener">${l === 'en' ? 'Open as a separate page' : 'Открыть отдельной страницей'}</a>
+          <a href="${secure ? legalVersionPath(l, d, entry.v) : legalPath(l, d)}" target="_blank" rel="noopener">${l === 'en' ? 'Open as a separate page' : 'Открыть отдельной страницей'}</a>
           <button type="button" class="btn wide" data-close>${l === 'en' ? 'Close' : 'Закрыть'}</button>
         </div>
       </div>`;
@@ -49,15 +54,18 @@ export function openLegalDoc(g: Game, doc: LegalDocId, docLang: Lang = lang()): 
       }),
     );
     const body = sheet.querySelector('.legal-body') as HTMLElement;
-    void loadDoc(l, d).then((main) => {
-      if (!sheet.isConnected || current.doc !== d || current.lang !== l) return;
+    void loadDoc(l, d, secure, proof).then((main) => {
+      if (!sheet.isConnected || !body.isConnected) return;
       body.innerHTML = '';
       if (!main) {
-        body.innerHTML = `<p>${l === 'en' ? 'The document could not be loaded. Open it as a separate page (link below) or check the connection.' : 'Не удалось загрузить документ. Откройте его отдельной страницей (ссылка ниже) или проверьте соединение.'}</p>`;
+        body.innerHTML = `<p>${secure
+          ? (l === 'en' ? 'The current document could not be verified. Reload the game and try again.' : 'Не удалось проверить действующую редакцию. Обновите страницу игры и попробуйте снова.')
+          : (l === 'en' ? 'The document could not be loaded. Open it as a separate page (link below) or check the connection.' : 'Не удалось загрузить документ. Откройте его отдельной страницей (ссылка ниже) или проверьте соединение.')}</p>`;
         return;
       }
       body.appendChild(main);
       body.scrollTop = 0;
+      if (secure && d === doc) onDisplayed?.(proof);
     });
     (sheet.querySelector('.legal-x') as HTMLElement).focus({ preventScroll: true });
   };
@@ -209,10 +217,24 @@ async function loadOffer(o: OfferRevision, page: string): Promise<HTMLElement | 
 
 const cache = new Map<string, string>();
 
+function legalEntry(g: Game, doc: LegalDocId): LegalInfo[keyof LegalInfo] | undefined {
+  return doc === 'parents' ? undefined : g.account?.serverConfig?.legal?.[doc];
+}
+
 /** A PRIME ID document's <main>, cleaned. */
-async function loadDoc(l: Lang, d: LegalDocId): Promise<HTMLElement | null> {
-  const url = legalPath(l, d);
+async function loadDoc(l: Lang, d: LegalDocId, secure: boolean, proof: LegalProof | null): Promise<HTMLElement | null> {
   try {
+    if (secure) {
+      if (!proof) return null;
+      const html = await fetchLegalText(legalVersionPath(l, d, proof.version), proof);
+      if (!html) return null;
+      const page = new DOMParser().parseFromString(html, 'text/html');
+      const meta = page.querySelector('meta[name="prime-doc"]');
+      if (page.documentElement.lang !== l || meta?.getAttribute('content') !== d ||
+          meta.getAttribute('data-version') !== String(proof.version)) return null;
+      return cleanMain(page);
+    }
+    const url = legalPath(l, d);
     let html = cache.get(url);
     if (!html) {
       const r = await fetch(url, { cache: 'no-cache', credentials: 'omit' });
@@ -227,8 +249,9 @@ async function loadDoc(l: Lang, d: LegalDocId): Promise<HTMLElement | null> {
 }
 
 /** The <main> of a document page, cleaned (the pages are ours, but nothing active is ever taken over). */
-function cleanMain(html: string): HTMLElement | null {
-  const main = new DOMParser().parseFromString(html, 'text/html').querySelector('main');
+function cleanMain(html: string | Document): HTMLElement | null {
+  const page = typeof html === 'string' ? new DOMParser().parseFromString(html, 'text/html') : html;
+  const main = page.querySelector('main');
   if (!main) return null;
   main.querySelectorAll('script,iframe,object,embed,style,link,form,nav.doc-nav').forEach((n) => n.remove());
   main.querySelectorAll('*').forEach((n) => {
@@ -357,36 +380,72 @@ export function readAge(g: Game, root: HTMLElement): { ok: true; country: string
 export function consentHTML(g: Game, docs: string[] = ['terms', 'consent']): string {
   const legal = g.account?.serverConfig?.legal;
   const required = docs.filter((d) => d === 'terms' || (d === 'consent' && (legal ? legal.consent.required : true)));
+  const secureConsent = requiresLegalProof('consent', legal?.consent.v ?? 1);
   const doc = (d: LegalDocId, ru: string, en: string) => `<button type="button" class="acc-doc" data-doc="${d}">${tr(ru, en)}</button>`;
   const rows = required.map((d) =>
     d === 'terms'
       ? `<label class="acc-check"><input type="checkbox" name="accept_terms" required><span>${tr('Принимаю', 'I accept the')} ${doc('terms', 'Пользовательское соглашение', 'Terms of Use')}</span></label>`
-      : `<label class="acc-check"><input type="checkbox" name="accept_consent" required><span>${tr('Даю', 'I give my')} ${doc('consent', 'согласие на обработку персональных данных', 'consent to the processing of my personal data')}</span></label>`,
+      : `<label class="acc-check"><input type="checkbox" name="accept_consent" required${secureConsent ? ' disabled' : ''}><span>${tr('Даю', 'I give my')} ${doc('consent', secureConsent ? 'согласие PRIME ID, редакция 4' : 'согласие на обработку персональных данных', secureConsent ? 'PRIME ID consent, version 4' : 'consent to the processing of my personal data')}</span></label>`,
   );
   return `<div class="acc-checks">${rows.join('')}
+      ${secureConsent && required.includes('consent') ? `<p class="acc-small">${tr('Откройте текст согласия на языке этой формы, чтобы продолжить.', 'Open the consent in the language of this form to continue.')}</p>` : ''}
       <p class="acc-small">${tr('Как мы обрабатываем данные — в', 'How we handle data is described in the')} ${doc('privacy', 'Политике конфиденциальности', 'Privacy Policy')}. ${tr('Если вам меньше 18 —', 'If you are under 18, see the')} ${doc('parents', 'информация для родителей', 'information for parents')}.</p>
     </div>`;
 }
 
 /** Wire the ticks: the documents open on top; `onChange` gets whether every required box is ticked. */
-export function bindConsent(g: Game, root: HTMLElement, onChange: (all: boolean) => void): void {
+export function bindConsent(g: Game, root: HTMLElement, onChange: (all: boolean) => void): () => LegalSubmission | null {
+  const formLang = lang();
+  const legal = g.account?.serverConfig?.legal;
+  const version = legal?.consent.v ?? 1;
+  const secure = requiresLegalProof('consent', version);
+  const consent = root.querySelector<HTMLInputElement>('input[name="accept_consent"]');
+  const boxes = Array.from(root.querySelectorAll<HTMLInputElement>('.acc-check input[type="checkbox"]'));
+  const proofs: LegalSubmission['proofs'] = {};
+  const read = (): LegalSubmission | null => {
+    const active = g.account?.serverConfig?.legal;
+    if (!root.isConnected || formLang !== lang() || !boxes.every((b) => b.checked)) return null;
+    if (consent && ((active?.consent.v ?? 1) !== version ||
+        (secure && (!proofs.consent || proofs.consent.sha256 !== active?.consent.hashes?.[formLang])))) return null;
+    const terms = root.querySelector<HTMLInputElement>('input[name="accept_terms"]');
+    if (terms && (active?.terms.v ?? 1) !== (legal?.terms.v ?? 1)) return null;
+    const accept: Record<string, number> = {};
+    if (terms) accept.terms = legal?.terms.v ?? 1;
+    if (consent) accept.consent = version;
+    const currentProofs: NonNullable<LegalSubmission['proofs']> = {};
+    if (consent && secure) currentProofs.consent = proofs.consent;
+    const notice = proofs.privacy;
+    const present = notice && notice.version === active?.privacy.v && notice.sha256 === active.privacy.hashes?.[formLang];
+    if (present) currentProofs.privacy = notice;
+    const privacy = active?.privacy.v;
+    return {
+      accept, lang: formLang, proofs: currentProofs,
+      privacy: present || !requiresLegalProof('privacy', privacy ?? 0) ? privacy : undefined,
+    };
+  };
+  const update = () => onChange(read() !== null);
   root.querySelectorAll<HTMLButtonElement>('[data-doc]').forEach((b) => b.addEventListener('click', (e) => {
     e.preventDefault();
-    openLegalDoc(g, b.dataset.doc as LegalDocId);
+    const doc = b.dataset.doc as LegalDocId;
+    openLegalDoc(g, doc, formLang, (proof) => {
+      if (!root.isConnected || (doc !== 'consent' && doc !== 'privacy')) return;
+      if (doc === 'consent' && !secure) return;
+      const entry = legal?.[doc];
+      if (proof && proof.lang === formLang && proof.version === entry?.v && proof.sha256 === entry.hashes?.[formLang]) {
+        proofs[doc] = proof;
+      } else {
+        delete proofs[doc];
+      }
+      if (doc === 'consent' && consent) {
+        consent.checked = false;
+        consent.disabled = !proofs.consent;
+      }
+      update();
+    });
   }));
-  const boxes = Array.from(root.querySelectorAll<HTMLInputElement>('.acc-check input[type="checkbox"]'));
-  const update = () => onChange(boxes.every((b) => b.checked));
   boxes.forEach((b) => b.addEventListener('change', update));
   update();
-}
-
-/** The versions the ticked boxes stand for (from the server; 1 for a server older than 1.8.4). */
-export function acceptedVersions(g: Game, root: HTMLElement): Record<string, number> {
-  const legal = g.account?.serverConfig?.legal;
-  const out: Record<string, number> = {};
-  if ((root.querySelector('input[name="accept_terms"]') as HTMLInputElement | null)?.checked) out.terms = legal?.terms.v ?? 1;
-  if ((root.querySelector('input[name="accept_consent"]') as HTMLInputElement | null)?.checked) out.consent = legal?.consent.v ?? 1;
-  return out;
+  return read;
 }
 
 // ------------------------------------------------------ accept once (existing accounts)
@@ -420,8 +479,7 @@ export function showLegalAccept(g: Game, needs: string[], onDone: (accepted: boo
       const form = root.querySelector('form') as HTMLFormElement;
       const err = root.querySelector('.acc-err') as HTMLElement;
       const submit = form.querySelector('[type="submit"]') as HTMLButtonElement;
-      let ticked = !docs.length;
-      if (docs.length) bindConsent(g, root, (all) => (ticked = all));
+      const readConsent = bindConsent(g, root, () => {});
       if (askAge) bindAgeFields(g, root);
       root.querySelector('[data-a="later"]')!.addEventListener('click', () => {
         close();
@@ -441,13 +499,14 @@ export function showLegalAccept(g: Game, needs: string[], onDone: (accepted: boo
           }
           age = a;
         }
-        if (!ticked) {
-          err.textContent = tr('Отметьте обязательные пункты.', 'Please tick the required boxes.');
+        const evidence = readConsent();
+        if (!evidence) {
+          err.textContent = tr('Откройте действующие документы и отметьте обязательные пункты.', 'Open the current documents and tick the required boxes.');
           return;
         }
         submit.disabled = true;
         void r
-          .acceptLegal({ accept: acceptedVersions(g, root), privacy: r.serverConfig?.legal?.privacy.v, lang: lang(), ...(age ?? {}) })
+          .acceptLegal({ ...evidence, ...(age ?? {}) })
           .then((left) => {
             if (left.length) {
               err.textContent = tr('Сервер ждёт ещё подтверждения. Обновите страницу и попробуйте снова.', 'The server still needs a confirmation. Reload the page and try again.');

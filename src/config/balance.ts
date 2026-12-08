@@ -245,45 +245,60 @@ export const CARD_TUNING = {
   /**
    * SPOTLIGHT TAG: a small studio spotlight marks the opponent for `duration` s. The next
    * card hit from the tagger (POWER / CHARGED / BANK SHOT, KNOCKOUT, REBOUND DISC, PROP
-   * DROP, SIDE CAM) deals `mult` — never on top of a combo multiplier (the larger one
-   * counts). One hit, no stacking; the opponent's own SMOKE hides them and clears it.
+   * DROP; not SECOND TAKE's echo) deals `mult` — never on top of a combo multiplier (the larger
+   * one counts). One hit, no stacking; the opponent's own SMOKE hides them and clears it.
+   * (Beta 2.9 FINAL POLISH: the card text no longer names SIDE CAM — gone since 1.6.1.)
    */
-  spotlight_tag: { duration: 6, mult: 1.25 },
+  // Beta 2.9: a longer cue and a stronger payoff — the tag was spent on a card hit in 63% of plays (6 s too short to line up the follow-up)
+  spotlight_tag: { duration: 7, mult: 1.3 },
   /**
    * SPLIT SHOT: fires one volley of three energy bolts in a fan instead of the regular
    * one (the weapon's own burst / pellets are not multiplied). Strong point blank,
    * weak from afar (`falloff` = damage share at full range).
    */
-  split_shot: { bolts: 3, fan: 0.5, damage: 165, speed: 21, radius: 0.22, range: 8.5, falloff: 0.55 },
+  // Beta 2.9: a slightly tighter, faster fan — at mid range the outer bolts flew past (114 damage per energy point before)
+  split_shot: { bolts: 3, fan: 0.44, damage: 170, speed: 23, radius: 0.24, range: 8.5, falloff: 0.6 },
   /**
    * REBOUND DISC: a spinning disc flies straight out to `reach` m (or a wall), then
    * returns to the thrower. It can hit once on the way out and once on the way back;
    * it never steers towards the target. Gone after `maxTime` s or when caught.
    */
-  rebound_disc: { damage: 230, speed: 13, radius: 0.4, reach: 6.5, minReach: 3, maxTime: 2.6, catchRadius: 0.85, turnRate: 9 },
+  // Beta 2.9: a wider, quicker disc — 1.28 hits a throw before (94 damage per energy point); still never homes
+  rebound_disc: { damage: 240, speed: 14, radius: 0.46, reach: 6.5, minReach: 3, maxTime: 2.6, catchRadius: 0.85, turnRate: 9 },
   /**
    * PROP DROP: the crew drops a foam set piece. A warning circle `radius` m where the
    * opponent is heading (`lead` s), the prop lands `delay` s later. No stun.
    */
-  prop_drop: { delay: 1.0, radius: 1.4, lead: 0.45, damage: 540, knockback: 1.8, linger: 0.8 },
+  // Beta 2.9 (the owner: «the rival dodges it almost every time»): 55% of drops landed — a 1.4 m circle, 1.0 s to walk
+  // out of it at ~4.3 m/s (0.33 s of walking after a 0.2–0.55 s reaction), and nothing at all outside the circle. Now the
+  // circle falls a little sooner, a body touching it counts, and the impact sends a SHOCKWAVE `wave` m further: a graze
+  // deals ×`waveMult` and a light push. A clean escape takes a decisive move (or a DASH); a lazy one is punished.
+  prop_drop: { delay: 0.9, radius: 1.45, lead: 0.55, damage: 540, knockback: 1.8, linger: 0.8, wave: 0.85, waveMult: 0.45, waveKnock: 0.9 },
   /**
    * PULSE PUSH: a short wave in front of the fighter shoves an opponent within `range` m
    * (`force` m/s, decaying at `decay`/s: ~2.4 m) and throws their aim off: the next regular
    * shot comes `aimDelay` s later. No damage, no stun, no wall slam, cards are not touched.
    * Heavy fighters slide less, the champion much less and never during DIRECTOR'S CUT.
    */
-  pulse_push: { range: 3.4, force: 12, decay: 5, heavyMult: 0.65, bossMult: 0.45, aimDelay: 0.4 },
+  // Beta 2.9: the rival walked straight back (0.65 m gained a push) — a stronger wave (~3 m), a longer aim stagger and
+  // a short STAGGER: ×(1 − `staggerSlow`) movement for `stagger` s (the existing slow — the strongest slow counts).
+  // The champion is pushed exactly as far as before: 15 × 0.36 = 12 × 0.45 (2.8.5).
+  pulse_push: { range: 3.8, force: 15, decay: 5, heavyMult: 0.65, bossMult: 0.36, aimDelay: 0.6, stagger: 0.7, staggerSlow: 0.45 },
   /**
    * GRAVITY NET: a thrown generator opens a slowing field (`slow` = speed factor) for
    * `duration` s where the opponent stands. One per side; never stacks with other slows.
    */
-  gravity_net: { flight: 0.35, lead: 0.35, radius: 1.8, duration: 3.6, slow: 0.55, bossSlow: 0.8 },
+  // Beta 2.9: the rival left a 1.8 m net in 1.4 s on average — a wider, longer, heavier field (it still never roots)
+  gravity_net: { flight: 0.3, lead: 0.4, radius: 2.15, duration: 4.2, slow: 0.5, bossSlow: 0.78 },
   /**
    * PRESSURE MINE: thrown in an arc (`flight` s) to where the opponent is heading but never
    * closer than `minGap` m to them; arms after `arm` s, then waits `life` s. Fires once
    * when the opponent steps within `trigger` m. At most `max` per side.
    */
-  pressure_mine: { flight: 0.5, lead: 0.8, minGap: 1.6, arm: 0.7, life: 9, trigger: 1.05, damage: 420, shove: 6, max: 2 },
+  // Beta 2.9: 28% of plays ever fired — thrown nearer the rival's way, armed sooner, a wider trigger, a harder blast
+  // (40% of plays, 44% of mines; a wider trigger or longer lead measured no better: the rest are mines the rival sees and
+  // walks around — the counterplay this trap card keeps)
+  pressure_mine: { flight: 0.45, lead: 1.0, minGap: 1.3, arm: 0.5, life: 9, trigger: 1.3, damage: 450, shove: 7, max: 2 },
   /**
    * STAGE BARRIER: a 2×`halfLen` m screen across the line to the opponent. Stops projectiles
    * of BOTH sides until `hp` damage or `duration` s. CHARGED SHOT goes through, DIRECTOR'S CUT
@@ -293,13 +308,15 @@ export const CARD_TUNING = {
    * between: it rises `behind` m behind the owner as cover to step back to (never inside or
    * behind the opponent, nobody is moved).
    */
-  stage_barrier: { ahead: 1.6, minAhead: 0.8, share: 0.45, clear: 0.8, behind: 1.1, halfLen: 1.35, duration: 5, hp: 1100, thickness: 0.15 },
+  // Beta 2.9: a little wider and tougher (it stopped 8 rival shots a screen; a POWER SHOT + a volley broke it too often)
+  stage_barrier: { ahead: 1.6, minAhead: 0.8, share: 0.45, clear: 0.8, behind: 1.1, halfLen: 1.5, duration: 5.5, hp: 1300, thickness: 0.15 },
   /**
    * CABLE SNARE: a fast cable shot. On a hit the opponent stays within `tether` m of the
    * spot for `duration` s (still moves inside, shoots and plays cards). DASH, FALSE START,
    * BACKTRACK or a knockback snap it. Then `immunity` s before it can catch again.
    */
-  cable_snare: { speed: 24, radius: 0.3, range: 9, damage: 60, duration: 2.4, tether: 1.7, bossDuration: 1.2, bossTether: 2.4, immunity: 1.5 },
+  // Beta 2.9: a faster, slightly thicker cable that bites harder; the tether holds a bit longer and tighter
+  cable_snare: { speed: 27, radius: 0.34, range: 9, damage: 90, duration: 2.8, tether: 1.45, bossDuration: 1.4, bossTether: 2.2, immunity: 1.5 },
   /**
    * HOLO DECOY: a glitching hologram `offset` m to the side. The opponent's regular fire
    * goes at it; after the first hit it keeps drawing fire for `soak` s (Alpha 1.6.1: about a
@@ -434,7 +451,8 @@ export const CARD_TUNING = {
    * slide: the barrier, the cover and the arena wall stop it; a DASH in the air dodges it; a raised SHIELD keeps
    * ×`shieldMult` of it; heavy fighters and the champion slide less. No damage, no stun, one pulse — nothing holds.
    */
-  magnet_pull: { range: 6.5, force: 8, stopAt: 2.4, shieldMult: 0.5 },
+  // Beta 2.9: a longer reach and a stronger pull (~2 m instead of ~1.6)
+  magnet_pull: { range: 7, force: 10, stopAt: 2.2, shieldMult: 0.5 },
   /**
    * SAFE CUT — «the editor's cut» for `duration` s: lighter hits lose `lightCut`; the FIRST dangerous one (a heavy hit or
    * `threshold`+ damage) is cut to ×`heavyMult`, its push and stun ×`pushMult` — and SAFE CUT ends. Never a dodge (the hit

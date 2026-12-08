@@ -583,7 +583,8 @@ export class FighterAI {
       const dx = f.x - o.x;
       const dz = f.z - o.z;
       const d = dm.hypot(dx, dz) || 0.01;
-      const reach = o.kind === 'mine' ? o.radius + 0.8 : o.radius + 0.5;
+      // (Beta 2.9: a PROP DROP's shockwave ring is drawn too — the fighter tries to clear it, not only the circle)
+      const reach = o.kind === 'mine' ? o.radius + 0.8 : o.kind === 'prop' ? o.radius + CARD_TUNING.prop_drop.wave + 0.3 : o.radius + 0.5;
       if (d >= reach) continue;
       const w = o.kind === 'mine' ? 1.4 : o.kind === 'prop' ? 1.8 : 1.1;
       sx += (dx / d) * w * (1 - d / reach + 0.35);

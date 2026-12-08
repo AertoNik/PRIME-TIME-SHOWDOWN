@@ -1028,6 +1028,9 @@ interface Decal {
   spin: number;
   fadeIn: number;
   vy: number;
+  /** Beta 2.9: a drift along the floor (PULSE PUSH's wave front runs out to its reach). */
+  vx: number;
+  vz: number;
 }
 
 /**
@@ -1045,7 +1048,7 @@ export class DecalPool {
       mesh.visible = false;
       mesh.renderOrder = 5;
       group.add(mesh);
-      this.items.push({ mesh, mat, life: 0, max: 1, delay: 0, s0: 1, s1: 1, spin: 0, fadeIn: 0.15, vy: 0 });
+      this.items.push({ mesh, mat, life: 0, max: 1, delay: 0, s0: 1, s1: 1, spin: 0, fadeIn: 0.15, vy: 0, vx: 0, vz: 0 });
     }
   }
 
@@ -1053,13 +1056,14 @@ export class DecalPool {
    * `yaw` null: flat on the floor; a number: standing, facing along that direction (radians about Y, 0 = +Z).
    * Sizes are the plane's side at the start / end.
    */
-  spawn(tex: Texture, x: number, y: number, z: number, yaw: number | null, color: Color | number, intensity: number, s0: number, s1: number, life: number, opts: { spin?: number; delay?: number; fadeIn?: number; vy?: number } = {}): void {
+  spawn(tex: Texture, x: number, y: number, z: number, yaw: number | null, color: Color | number, intensity: number, s0: number, s1: number, life: number, opts: { spin?: number; delay?: number; fadeIn?: number; vy?: number; rot?: number; vx?: number; vz?: number } = {}): void {
     const d = this.items[this.next];
     this.next = (this.next + 1) % this.items.length;
     d.mat.map = tex;
     (typeof color === 'number' ? d.mat.color.setHex(color) : d.mat.color.copy(color)).multiplyScalar(intensity);
     d.mesh.position.set(x, y, z);
-    if (yaw === null) d.mesh.rotation.set(-Math.PI / 2, 0, 0);
+    // (Beta 2.9: `rot` turns a floor piece about the vertical — PULSE PUSH's wave front faces its push)
+    if (yaw === null) d.mesh.rotation.set(-Math.PI / 2, 0, opts.rot ?? 0);
     else d.mesh.rotation.set(0, yaw, 0);
     d.life = life;
     d.max = life;
@@ -1069,6 +1073,8 @@ export class DecalPool {
     d.spin = opts.spin ?? 0;
     d.fadeIn = opts.fadeIn ?? 0.15;
     d.vy = opts.vy ?? 0;
+    d.vx = opts.vx ?? 0;
+    d.vz = opts.vz ?? 0;
     d.mesh.scale.setScalar(s0);
     d.mat.opacity = 0;
     d.mesh.visible = d.delay <= 0;
@@ -1091,6 +1097,8 @@ export class DecalPool {
       const e = 1 - Math.pow(1 - t, 3);
       d.mesh.scale.setScalar(d.s0 + (d.s1 - d.s0) * e);
       d.mesh.position.y += d.vy * dt;
+      d.mesh.position.x += d.vx * dt;
+      d.mesh.position.z += d.vz * dt;
       if (d.spin) {
         if (d.mesh.rotation.x !== 0) d.mesh.rotation.z += d.spin * dt;
         else d.mesh.rotation.z += d.spin * dt;

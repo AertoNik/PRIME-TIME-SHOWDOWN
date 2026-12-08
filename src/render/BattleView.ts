@@ -25,6 +25,7 @@ import { clamp01, clampRoundedRect, damp, lerp, Rng, type ClampResult } from '..
 import type { Arena } from './Arena';
 import type { CameraRig } from './CameraRig';
 import { CardVisuals } from './CardVisuals';
+import { CardFx } from './cardFx';
 import { dashBurst, dashColor, dashTrailWidth, victoryCelebration, type DashFx, type VictoryFx } from './cosmeticFx';
 import { AfterImages } from './afterimages';
 import { defaultInput, type AnimInput } from './FighterAnimator';
@@ -141,6 +142,8 @@ export class BattleView {
   private cutOwner = -1;
   /** Alpha 1.6: nets, mines, barriers, props, cameras, freeze zones, tags, cables and frames. */
   private cards: CardVisuals;
+  /** Beta 2.9: the ten reworked cards' one-shot effects. */
+  private cfx: CardFx;
   /** Alpha 1.7: LUCIEN's bats, cane slashes and the vampire mark. */
   private night: NightFX;
   /** Beta 2.7.5: PHANTOM DASH's hologram afterimages of this player's own fighter. */
@@ -162,6 +165,8 @@ export class BattleView {
     this.timeFx = timeFx;
     r.scene.add(this.root);
     this.cards = new CardVisuals(this.root);
+    this.cards.bindFx(this.vfx);
+    this.cfx = new CardFx(this.vfx, this.cam, this.r, this.arena);
     this.night = new NightFX(this.root);
     this.after = new AfterImages(this.models, this.root);
     this.clock = new ClockFX(this.root);
@@ -328,7 +333,40 @@ export class BattleView {
     });
     // Beta 2.6.2: every effect's shader compiled now, behind the VS intro — not on its first show mid-fight
     // (dev only: ?nofxwarm fights without it — the A/B of the 2.6.2 measurements)
-    if (warm && !(import.meta.env.DEV && new URLSearchParams(location.search).has('nofxwarm'))) this.lastWarm = this.r.warmPrograms();
+    if (warm && !(import.meta.env.DEV && new URLSearchParams(location.search).has('nofxwarm'))) {
+      const twins = this.twinsFor(match);
+      for (const t of twins) {
+        t.rig.root.visible = false;
+        this.root.add(t.rig.root);
+      }
+      this.lastWarm = this.r.warmPrograms();
+      for (const t of twins) {
+        this.root.remove(t.rig.root);
+        t.rig.root.visible = true;
+      }
+    }
+  }
+
+  /**
+   * Beta 2.9 FINAL POLISH: the hologram twins the two decks can call — FALSE START's and BACKTRACK's afterimage, the
+   * PHANTOM STEP / DOUBLE TAKE decoy, HOLO DECOY, SECOND TAKE's echo — were built, and the holo shader compiled, on
+   * their first show: the first FALSE START of a session froze the fight for 70–125 ms (two programs). They are built
+   * now, hidden, for the warm-up above, and taken out after it: each show adds its twin exactly as before. Only what is
+   * not in the scene already (a later fight finds them built and warmed — nothing to do).
+   */
+  private twinsFor(match: Match): CachedFighter[] {
+    const out = new Set<CachedFighter>();
+    for (const f of match.fighters) {
+      const deck = match.hands[f.side].deck;
+      const has = (c: string) => deck.includes(c as (typeof deck)[number]);
+      const look = this.looks[f.side];
+      const copy = this.copies[f.side];
+      if (has('false_start') || has('backtrack')) out.add(this.models.getGhost(look, copy));
+      if (has('dash') && (has('smoke') || has('backtrack'))) out.add(this.models.getHolo(look, 0, copy));
+      if (has('holo_decoy')) out.add(this.models.getHolo(look, 1, copy));
+      if (has('second_take')) out.add(this.models.getHolo(look, 2, copy));
+    }
+    return [...out].filter((t) => !t.rig.root.parent);
   }
   /** Beta 2.6.2: what the last warm-up compiled (dev measurements). */
   lastWarm: { programs: number; textures: number; drawn: number; ms: number } | null = null;
@@ -902,7 +940,7 @@ export class BattleView {
     const big = p.kind === 'power' || p.kind === 'bank' || p.kind === 'zap' || p.kind === 'disc';
     v.streakMat.color.copy(_c).multiplyScalar(big ? 2.4 : p.kind === 'counter' ? 2.6 : 1.9);
     v.glowMat.color.copy(_c).multiplyScalar(big ? 2.4 : 1.4);
-    v.glow.scale.setScalar(p.kind === 'power' ? 2.2 : p.kind === 'bank' || p.kind === 'zap' ? 1.5 : p.kind === 'bolt' ? 0.8 : p.kind === 'slug' || p.kind === 'counter' ? 1 : 0.6);
+    v.glow.scale.setScalar(p.kind === 'power' ? 2.2 : p.kind === 'bank' || p.kind === 'zap' ? 1.5 : p.kind === 'bolt' || p.kind === 'split' ? 0.85 : p.kind === 'disc' ? 1.1 : p.kind === 'slug' || p.kind === 'counter' ? 1 : 0.6);
     v.ring.visible = (p.kind === 'power' && p.weapon !== 'pulse_rifle') || p.kind === 'bank' || p.kind === 'zap' || p.kind === 'disc';
     (v.ring.material as SpriteMaterial).color.copy(_c).multiplyScalar(1.2);
     v.ring.scale.setScalar(3.2);
@@ -957,7 +995,8 @@ export class BattleView {
 
     // sparse particle wake (power shots and bolts only — tracers do the rest)
     const s = this.slots[p.owner];
-    const n = p.kind === 'power' ? 3 : p.kind === 'bank' || p.kind === 'disc' ? 2 : (p.kind === 'bolt' || p.kind === 'cable') && rng.chance(0.5) ? 1 : 0;
+    // (Beta 2.9: the SPLIT SHOT bolts shed a green wake too)
+    const n = p.kind === 'power' ? 3 : p.kind === 'bank' || p.kind === 'disc' ? 2 : (p.kind === 'bolt' || p.kind === 'cable' || p.kind === 'split') && rng.chance(p.kind === 'split' ? 0.7 : 0.5) ? 1 : 0;
     for (let i = 0; i < n; i++) {
       this.vfx.sparks.spawn(
         x - p.vx * 0.01 + rng.range(-0.05, 0.05),
@@ -969,7 +1008,7 @@ export class BattleView {
         p.kind === 'power' ? 0.35 : 0.2,
         p.kind === 'power' ? 0.45 : 0.14,
         0.02,
-        p.electric ? _c.set(0xffe14d) : p.kind === 'bank' ? _c.set(0xffb070) : p.kind === 'disc' ? _c.set(0x7aeeff) : p.kind === 'cable' ? _c.set(0xe9ff70) : s.accent,
+        p.electric ? _c.set(0xffe14d) : p.kind === 'bank' ? _c.set(0xffb070) : p.kind === 'disc' ? _c.set(0x7aeeff) : p.kind === 'cable' ? _c.set(0xe9ff70) : p.kind === 'split' ? _c.set(0xa8ff9a) : s.accent,
         2,
         2,
         0,
@@ -1002,6 +1041,7 @@ export class BattleView {
         const mz = s.model.rig.muzzles[e.muzzle] ?? s.model.rig.muzzles[0];
         mz.getWorldPosition(_v);
         this.vfx.muzzleFor(e.weapon, _v, e.dx, e.dz, s.accent, heavy, e.primed === true);
+        if (e.kind === 'split') this.cfx.splitMuzzle(_v, e.dx, e.dz);
         // Beta 2.7.5: ACE's MAIN EVENT — a gold flare and a spray of gold glints at the muzzle (looks only; the shot, its
         // moment and its damage are the simulation's)
         if (s.model.anim.lastFireMain) {
@@ -1040,6 +1080,9 @@ export class BattleView {
         }
         const weapon: WeaponType | null = e.kind === 'auto' || e.kind === 'adrenaline' || e.kind === 'cane' ? src.model.rig.look.weapon : null;
         this.vfx.impactFor(weapon, p.x + e.dx * -0.3, p.y, p.z + e.dz * -0.3, col, e.heavy, e.crit);
+        // Beta 2.9: the card shots' own marks on the body
+        if (e.kind === 'split') this.cfx.splitHit(p.x, p.y, p.z, e.dx, e.dz);
+        else if (e.kind === 'disc') this.cfx.discHit(p.x, p.y, p.z, e.dx, e.dz);
         if (e.electric) {
           for (let i = 0; i < 4; i++) {
             const a = rng.range(0, 6.28);
@@ -1572,19 +1615,9 @@ export class BattleView {
         break;
       }
       case 'magnet': {
-        // a magnetic pulse: arcs from the fighter towards the target, a ring where it lands (none if out of reach)
+        // Beta 2.9: magnetic arcs to the target, the reach closing in on the caster, sparks streaming in (cardFx)
         const s = this.slots[e.side];
-        const blue = _c.set(0x5aa8ff);
-        const from = s.model.rig.elbowL.getWorldPosition(_v);
-        _v2.set(e.tx, 1.1, e.tz);
-        this.vfx.bolt(from, _v2, blue, 0.09, 0.32, 0.05, 2.6);
-        this.vfx.ring(s.pos.x, s.pos.z, blue, 0.4, e.range * 1.2, 0.35, 2.2);
-        if (e.hit) {
-          const t = this.slots[1 - e.side];
-          this.vfx.ring(t.pos.x, t.pos.z, _c.set(0xbfe0ff), 0.5, 2.0, 0.35, 2.6);
-          this.vfx.flash(t.pos.x, 1.2, t.pos.z, blue, 0.6, 2.0, 0.22, 2.4);
-          this.cam.addTrauma(0.14);
-        }
+        this.cfx.magnet(s.model.rig.elbowL.getWorldPosition(_v), e.x, e.z, e.tx, e.tz, e.range, e.hit);
         break;
       }
       case 'safeCut': {
@@ -1669,53 +1702,32 @@ export class BattleView {
         break;
       }
       case 'tag': {
+        // Beta 2.9: the rig's spotlight swings onto the target (cardFx); the tag's lamp then stays on them (CardVisuals)
         const s = this.slots[e.side];
         const target = this.slots[e.target];
-        const from = s.model.rig.elbowL.getWorldPosition(_v);
-        _v2.set(target.pos.x, 2.4, target.pos.z);
-        if (!e.hit) _v2.x += 1;
-        const warm = _c.set(0xfff0b0);
-        this.vfx.bolt(from, _v2, warm, 0.07, 0.3, 0.04, 2.6);
-        if (e.hit) {
-          this.vfx.flash(target.pos.x, 3.4, target.pos.z, warm, 0.5, 2.2, 0.3, 2.6);
-          this.vfx.ring(target.pos.x, target.pos.z, warm, 0.4, 2.4, 0.4, 2.2);
-        } else this.vfx.burst(_v2.x, _v2.y, _v2.z, warm, 8, 3, 0.1, 0.3, 2);
+        this.cfx.tag(s.model.rig.elbowL.getWorldPosition(_v), target.pos.x, target.pos.z, e.hit);
         break;
       }
-      case 'tagHit': {
-        const gold = _c.set(0xffe27a);
-        this.vfx.rays(e.x, 1.4, e.z, gold, 1, 4, 0.5, 2.4);
-        this.vfx.flash(e.x, 3.2, e.z, gold, 1, 3.4, 0.35, 3);
-        this.vfx.ring(e.x, e.z, gold, 0.6, 4, 0.45, 2.6);
-        this.arena.hype(0.7);
+      case 'tagHit':
+        this.cfx.tagHit(e.x, e.z);
         break;
-      }
       case 'push': {
-        const col = _c.set(0xb18cff);
-        this.vfx.cone(e.x + e.dx * 0.6, 1.1, e.z + e.dz * 0.6, e.dx, e.dz, col, 26, 9, 0.6, 0.16, 2.4);
-        this.vfx.ring(e.x + e.dx * 1.2, e.z + e.dz * 1.2, col, 0.6, e.range * 1.4, 0.3, 2.4);
-        if (e.hit) {
-          const t = this.slots[1 - e.side];
-          this.vfx.dust(t.pos.x, t.pos.z, 10, e.dx, e.dz);
-          this.vfx.flash(t.pos.x, 1.2, t.pos.z, col, 0.6, 2.2, 0.2, 2.2);
-          this.cam.addTrauma(0.18);
-        }
+        const t = this.slots[1 - e.side];
+        this.cfx.push(e.x, e.z, e.dx, e.dz, e.range, e.hit, t.pos.x, t.pos.z);
         break;
       }
       case 'object':
         this.objectEvent(e);
         break;
       case 'tether': {
-        const col = _c.set(0xe9ff70);
-        this.vfx.flash(e.ax, 0.6, e.az, col, 0.6, 2.4, 0.25, 2.6);
-        this.vfx.ring(e.ax, e.az, col, 0.5, e.radius * 2.2, 0.35, 2.2);
+        this.cfx.tether(e.ax, e.az, e.radius, this.chest(e.side, _v));
         this.slots[e.side].model.anim.hit(0, 0, false);
         break;
       }
       case 'tetherEnd': {
-        if (!e.broke) break;
         const s = this.slots[e.side];
-        this.vfx.burst(s.pos.x, 0.9, s.pos.z, _c.set(0xe9ff70), 18, 6, 0.12, 0.35, 2.4);
+        const f = m.fighters[e.side];
+        this.cfx.tetherEnd(s.pos.x, s.pos.z, f.tetherX, f.tetherZ, e.broke);
         break;
       }
       case 'frame': {
@@ -1770,12 +1782,9 @@ export class BattleView {
         this.arena.hype(0.6);
         break;
       }
-      case 'disc': {
-        const col = _c.set(0x38e1ff);
-        if (e.what === 'turn') this.vfx.ring(e.x, e.z, col, 0.3, 1.6, 0.25, 2);
-        else this.vfx.flash(e.x, 1.2, e.z, col, 0.5, 1.6, 0.2, 2.2);
+      case 'disc':
+        this.cfx.disc(e.what, e.x, e.z);
         break;
-      }
       case 'breakFree': {
         this.vfx.ring(e.x, e.z, _c.set(0xffffff), 0.5, 3, 0.3, 2.4);
         this.vfx.burst(e.x, 1, e.z, _c.set(0xe9ff70), 16, 6, 0.12, 0.35, 2.2);
@@ -1854,51 +1863,24 @@ export class BattleView {
   private objectEvent(e: Extract<MatchEvent, { type: 'object' }>): void {
     switch (e.kind) {
       case 'net':
-        if (e.what === 'land') {
-          const col = _c.set(0x4dffd2);
-          this.vfx.ring(e.x, e.z, col, 0.5, 4, 0.4, 2.4);
-          this.vfx.burst(e.x, 0.3, e.z, col, 16, 4, 0.12, 0.4, 2.2, 0, 2);
-        }
+        if (e.what === 'land') this.cfx.netLand(e.x, e.z);
         break;
       case 'mine':
-        if (e.what === 'land') this.vfx.dust(e.x, e.z, 4);
-        else if (e.what === 'arm') this.vfx.ring(e.x, e.z, _c.set(0xff4a6e), 0.3, 2.2, 0.3, 2);
-        else if (e.what === 'trigger') {
-          const col = _c.set(0xff4a6e);
-          this.vfx.flash(e.x, 0.6, e.z, _c.set(0xffffff), 1, 3.4, 0.25, 3);
-          this.vfx.burst(e.x, 0.4, e.z, col, 34, 9, 0.18, 0.5, 2.6, 4, 3);
-          this.vfx.ring(e.x, e.z, col, 0.6, 4.4, 0.4, 2.8);
-          this.vfx.scorch(e.x, e.z, 1.6, 3);
-          this.cam.addTrauma(0.3);
-          this.arena.hype(0.6);
-        }
+        if (e.what === 'land') this.cfx.mineLand(e.x, e.z);
+        else if (e.what === 'arm') this.cfx.mineArm(e.x, e.z);
+        else if (e.what === 'trigger') this.cfx.mineBlast(e.x, e.z);
         break;
-      case 'barrier': {
-        const col = _c.set(0x6ec8ff);
-        if (e.what === 'spawn') {
-          this.vfx.burst(e.x, 0.2, e.z, col, 20, 5, 0.12, 0.4, 2.4, 0, 3);
-          this.vfx.ring(e.x, e.z, col, 0.4, 2.8, 0.3, 2.2);
-        } else if (e.what === 'hit') {
+      case 'barrier':
+        if (e.what === 'spawn') this.cfx.barrierSpawn(e.x, e.z);
+        else if (e.what === 'hit') {
           this.cards.pulse(e.id);
-          this.vfx.burst(e.x, ARENA.shotHeight, e.z, col, 8, 4, 0.1, 0.25, 2.4);
-        } else if (e.what === 'break') {
-          this.vfx.burst(e.x, 1, e.z, col, 36, 8, 0.16, 0.5, 2.6, 6);
-          this.vfx.debrisBurst(e.x, 0.9, e.z, col, 10);
-          this.cam.addTrauma(0.2);
-        }
+          const o = this.match?.objects.list.find((x) => x.id === e.id);
+          this.cfx.barrierHit(e.x, ARENA.shotHeight, e.z, o ? Math.atan2(-o.dirZ, o.dirX) : 0);
+        } else if (e.what === 'break') this.cfx.barrierBreak(e.x, e.z);
+        else if (e.what === 'end') this.cfx.barrierEnd(e.x, e.z);
         break;
-      }
       case 'prop':
-        if (e.what === 'land') {
-          const col = _c.set(0xffb02a);
-          this.vfx.landImpact(e.x, e.z, 1, col);
-          this.vfx.dust(e.x, e.z, 14);
-          this.vfx.debrisBurst(e.x, 0.6, e.z, _c.set(0xffcf3f), 10);
-          this.vfx.ring(e.x, e.z, col, 0.6, 4.2, 0.4, 2.6);
-          this.cam.addTrauma(0.35);
-          this.cam.kick(0.35);
-          this.arena.hype(0.5);
-        }
+        if (e.what === 'land') this.cfx.propImpact(e.x, e.z);
         break;
       case 'echo':
         this.echoEvent(e);

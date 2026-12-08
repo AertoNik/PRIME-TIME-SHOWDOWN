@@ -44,10 +44,10 @@ export class StageObjects {
     return obj;
   }
 
-  private end(o: StageObject, what: 'end' | 'break' | 'trigger' = 'end'): void {
+  private end(o: StageObject, what: 'end' | 'break' | 'trigger' = 'end', by?: Side): void {
     if (o.stage === 'gone') return;
     o.stage = 'gone';
-    this.m.emit({ type: 'object', id: o.id, kind: o.kind, owner: o.owner, what, x: o.x, z: o.z });
+    this.m.emit({ type: 'object', id: o.id, kind: o.kind, owner: o.owner, what, x: o.x, z: o.z, by });
   }
 
   private removeOwn(side: Side, kind: StageKind): void {
@@ -326,12 +326,12 @@ export class StageObjects {
   }
 
   /** A projectile struck a screen: it soaks the damage and breaks when its hit points run out. */
-  damageBarrier(o: StageObject, dmg: number, x: number, z: number): void {
+  damageBarrier(o: StageObject, dmg: number, x: number, z: number, by?: Side): void {
     o.hp -= dmg;
     if (o.hp <= 0) {
       o.hp = 0;
-      this.end(o, 'break');
-    } else this.m.emit({ type: 'object', id: o.id, kind: 'barrier', owner: o.owner, what: 'hit', x, z });
+      this.end(o, 'break', by);
+    } else this.m.emit({ type: 'object', id: o.id, kind: 'barrier', owner: o.owner, what: 'hit', x, z, by });
   }
 
   // ------------------------------------------------------------------ update
@@ -474,22 +474,26 @@ export class StageObjects {
     const dx = foe.x - o.x;
     const dz = foe.z - o.z;
     const d = dm.hypot(dx, dz);
-    if (d >= o.radius) return;
+    // Beta 2.9: a body touching the circle counts, and the impact's SHOCKWAVE reaches `wave` m further (a graze:
+    // ×`waveMult` damage, a light push, never a combo crit) — a clean escape needs a decisive move, not a lazy step
+    const core = o.radius + foe.radius * 0.5;
+    if (d >= core + t.wave) return;
+    const graze = d >= core;
     if (foe.invuln > 0) {
       foe.m.perfects++;
-      m.emit({ type: 'dodge', side: foe.side, x: foe.x, z: foe.z, perfect: true, heavy: true });
+      m.emit({ type: 'dodge', side: foe.side, x: foe.x, z: foe.z, perfect: true, heavy: !graze });
       m.combat.onEvade(foe);
       return;
     }
     const src = m.fighters[o.owner];
     m.combat.applyHit(foe, src, {
-      damage: t.damage * src.outgoingDamageMult(),
+      damage: t.damage * (graze ? t.waveMult : 1) * src.outgoingDamageMult(),
       kind: 'prop',
-      heavy: true,
-      crit: o.combo !== null,
+      heavy: !graze,
+      crit: o.combo !== null && !graze,
       electric: false,
-      combo: o.combo,
-      knockback: t.knockback,
+      combo: graze ? null : o.combo,
+      knockback: graze ? t.waveKnock : t.knockback,
       stun: 0,
       slowAmount: 0,
       slowDuration: 0,

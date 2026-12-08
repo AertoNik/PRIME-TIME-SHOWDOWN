@@ -11,8 +11,8 @@ import { PrimeApiError } from '../net/PrimeApi';
 import type { SyncStatus } from '../net/SyncManager';
 import type { CloudState } from './cloudPill';
 import { esc } from './dom';
-import { lang, tr } from '../i18n/lang';
-import { acceptedVersions, ageFieldsHTML, ageLocked, ageText, bindAgeFields, bindConsent, consentHTML, legalAction, legalLinksHTML, lockAge, openLegalDoc, openMyData, readAge, showLegalAccept } from './legalUI';
+import { tr } from '../i18n/lang';
+import { ageFieldsHTML, ageLocked, ageText, bindAgeFields, bindConsent, consentHTML, legalAction, legalLinksHTML, lockAge, openLegalDoc, openMyData, readAge, showLegalAccept } from './legalUI';
 
 // Alpha 1.8.1 — PRIME NETWORK in the interface: the account block of PRIME ID and its dialogs
 // (create an account, sign in, password reset, moving the guest career, two saves, cloud copies,
@@ -380,7 +380,7 @@ function openRegisterForm(g: Game): void {
       root.querySelector('[data-a="back"]')!.addEventListener('click', () => leave(close));
       root.querySelector('[data-a="login"]')!.addEventListener('click', () => leave(() => openLogin(g)));
       bindAgeFields(g, root);
-      bindConsent(g, root, (all) => {
+      const readConsent = bindConsent(g, root, (all) => {
         ticked = all;
         submitBtn.disabled = !all;
       });
@@ -403,26 +403,25 @@ function openRegisterForm(g: Game): void {
           }
           if (!ticked) return fail(accountText('consent_required'));
           const code = invite ? normalizeInvite(f.invite ?? '') : null;
-          const legal = r.serverConfig?.legal;
           const usePow = r.serverConfig?.pow === true;
           try {
             let solved = await pow;
             if (!solved && usePow) solved = await (pow = solve());
+            const evidence = readConsent();
+            if (!evidence) return fail(tr('Откройте действующие документы и отметьте обязательные пункты.', 'Open the current documents and tick the required boxes.'));
             const r = await rt(g).register({
               ...input,
               ...(code ? { invite: code } : {}),
               age: a.age,
               country: a.country,
-              lang: lang(),
-              accept: acceptedVersions(g, root),
-              privacy: legal?.privacy.v,
+              ...evidence,
               pow: solved,
               website: f.website ?? '',
             });
             ctl.abort();
             g.audio.ui('confirm');
             if (r.manual || !mailOn(g)) showPending(g, input.email.toLowerCase());
-            else showCheckMail(g, input.email.toLowerCase(), r.mailSent, r.retryAfter);
+            else showCheckMail(g, input.email.toLowerCase(), r.mailRequested ? null : r.mailSent, r.retryAfter);
           } catch (e) {
             // a used challenge never works twice: the next attempt gets a fresh one (solved meanwhile)
             ctl = new AbortController();
@@ -437,7 +436,7 @@ function openRegisterForm(g: Game): void {
             fail(errText(e), fieldOf(code));
           }
         },
-        () => ticked,
+        () => readConsent() !== null,
       );
       (root.querySelector('input[name="nickname"]') as HTMLInputElement).focus({ preventScroll: true });
     },
@@ -463,13 +462,15 @@ function resendTimer(btn: HTMLButtonElement, label: string, seconds: number): vo
   tick();
 }
 
-function showCheckMail(g: Game, email: string, mailSent: boolean, retryAfter = 60): void {
+function showCheckMail(g: Game, email: string, mailSent: boolean | null, retryAfter = 60): void {
   const resendLabel = tr('Отправить письмо ещё раз', 'Send the email again');
   g.ui.modal(
     `<div class="h1">${tr('Подтвердите email', 'Confirm your email')}</div>
      ${envNote(g)}
      <p class="acc-note">${
-       isLocal(g)
+       mailSent === null
+         ? tr(`Запрос принят. Проверьте <b>${esc(email)}</b>. Если письмо придёт, следуйте инструкциям в нём.`, `Request received. Check <b>${esc(email)}</b> and follow the instructions if an email arrives.`)
+         : isLocal(g)
          ? `${mailSent ? `Письмо со ссылкой отправлено на <b>${esc(email)}</b>.` : `Аккаунт создан, но письмо не отправилось (локальная почта не запущена?). Нажмите «Отправить ещё раз», когда backend работает.`} В локальной версии письма приходят в тестовую почту Mailpit: <a href="${LOCAL_MAIL}" target="_blank" rel="noopener">127.0.0.1:8025</a>. Откройте письмо и нажмите «Подтвердить email».`
          : mailSent
            ? tr(`Письмо со ссылкой отправлено на <b>${esc(email)}</b>. Откройте его и нажмите «Подтвердить email».`, `An email with a link was sent to <b>${esc(email)}</b>. Open it and press «Confirm email».`)
@@ -487,13 +488,13 @@ function showCheckMail(g: Game, email: string, mailSent: boolean, retryAfter = 6
       const err = root.querySelector('.acc-err') as HTMLElement;
       const resend = root.querySelector('[data-a="resend"]') as HTMLButtonElement;
       root.querySelector('[data-a="later"]')!.addEventListener('click', () => close());
-      if (mailSent) resendTimer(resend, resendLabel, retryAfter);
+      if (mailSent !== false) resendTimer(resend, resendLabel, retryAfter);
       resend.addEventListener('click', () => {
         resend.disabled = true;
         void rt(g)
           .resendVerification()
           .then((wait) => {
-            err.textContent = tr('Письмо отправлено ещё раз.', 'The email was sent again.');
+            err.textContent = tr('Проверьте почту через несколько минут.', 'Check your email in a few minutes.');
             resendTimer(resend, resendLabel, wait);
           })
           .catch((e) => {
@@ -610,7 +611,7 @@ function openForgot(g: Game, email = ''): void {
   g.ui.modal(
     `<div class="h1">${tr('Восстановить доступ', 'Restore access')}</div>
      ${envNote(g)}
-     <p class="acc-note">${isLocal(g) ? `Укажите email аккаунта — придёт ссылка для нового пароля (в локальной версии — в тестовую почту <a href="${LOCAL_MAIL}" target="_blank" rel="noopener">127.0.0.1:8025</a>). Ссылка действует 30 минут.` : tr('Укажите email аккаунта — придёт ссылка для нового пароля. Ссылка действует 30 минут.', 'Enter the account email — a link for a new password will arrive. The link is valid for 30 minutes.')}</p>
+     <p class="acc-note">${isLocal(g) ? `Укажите email аккаунта, чтобы запросить ссылку для нового пароля. Проверить письмо можно в тестовой почте <a href="${LOCAL_MAIL}" target="_blank" rel="noopener">127.0.0.1:8025</a>. Ссылка действует 30 минут.` : tr('Укажите email аккаунта, чтобы запросить ссылку для нового пароля. Ссылка действует 30 минут.', 'Enter the account email to request a password reset link. The link is valid for 30 minutes.')}</p>
      <form class="acc-form" novalidate>
        <label class="acc-field"><span>Email</span><input name="email" type="email" inputmode="email" maxlength="254" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(email)}" enterkeyhint="send"></label>
        <div class="acc-err" role="alert" aria-live="polite"></div>
@@ -629,10 +630,10 @@ function openForgot(g: Game, email = ''): void {
           await rt(g).requestPasswordReset(em);
           // the same answer whether or not the address has an account
           g.ui.modal(
-            `<div class="h1">${tr('Проверьте почту', 'Check your email')}</div><p class="acc-note">${
+            `<div class="h1">${tr('Запрос принят', 'Request received')}</div><p class="acc-note">${
               isLocal(g)
-                ? `Если аккаунт с адресом <b>${esc(em.toLowerCase())}</b> существует, письмо со ссылкой уже в тестовой почте. Задайте новый пароль на открывшейся странице и войдите с ним.`
-                : tr(`Если аккаунт с адресом <b>${esc(em.toLowerCase())}</b> существует, письмо со ссылкой уже отправлено. Задайте новый пароль на открывшейся странице и войдите с ним. Не пришло — проверьте «Спам».`, `If an account with <b>${esc(em.toLowerCase())}</b> exists, an email with a link is on its way. Set a new password on the page it opens, then sign in. Not there? Check your spam folder.`)
+                ? `Проверьте тестовую почту для <b>${esc(em.toLowerCase())}</b>. Если письмо появится, задайте новый пароль по ссылке в нём.`
+                : tr(`Проверьте <b>${esc(em.toLowerCase())}</b> и папку «Спам». Если письмо со ссылкой придёт, задайте новый пароль на открывшейся странице.`, `Check <b>${esc(em.toLowerCase())}</b> and your spam folder. If the email arrives, use its link to set a new password.`)
             }</p>
              <div class="modal-actions">${isLocal(g) ? '<button class="btn wide" data-a="mail">Открыть тестовую почту</button>' : ''}<button class="btn teal wide" data-a="login">${tr('Ко входу', 'To sign-in')}</button></div>`,
             (r2) => {

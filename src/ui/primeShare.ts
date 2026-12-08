@@ -436,7 +436,7 @@ export async function drawPoster(g: Game, f: PosterFacts): Promise<HTMLCanvasEle
     ctx.drawImage(hero.canvas, 0, 0);
     hero.canvas.width = hero.canvas.height = 0;
   } else {
-    const url = g.portraitFor(f.look, true);
+    const url = await g.portraitReady(f.look, true);
     const img = url ? await loadImage(url) : null;
     if (img) {
       const s = Math.min(560, FEET_Y - top);

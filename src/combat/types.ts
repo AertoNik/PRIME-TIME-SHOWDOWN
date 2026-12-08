@@ -348,7 +348,7 @@ export type MatchEvent =
   /** PULSE PUSH from (x, z) along (dx, dz); `hit`: the opponent was in reach. */
   | { type: 'push'; side: Side; x: number; z: number; dx: number; dz: number; range: number; hit: boolean }
   /** A stage object changed: spawned, landed, armed, fired, hit, broke, ended. */
-  | { type: 'object'; id: number; kind: StageKind; owner: Side; what: 'spawn' | 'land' | 'arm' | 'lock' | 'fire' | 'trigger' | 'hit' | 'break' | 'end'; x: number; z: number }
+  | { type: 'object'; id: number; kind: StageKind; owner: Side; what: 'spawn' | 'land' | 'arm' | 'lock' | 'fire' | 'trigger' | 'hit' | 'break' | 'end'; x: number; z: number; /** Beta 2.9: a STAGE BARRIER hit — whose shot it stopped */ by?: Side }
   /** CABLE SNARE holds `side` near (ax, az); tetherEnd: released (broke = snapped by a move). */
   | { type: 'tether'; side: Side; ax: number; az: number; radius: number; duration: number }
   | { type: 'tetherEnd'; side: Side; broke: boolean }

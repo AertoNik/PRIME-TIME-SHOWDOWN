@@ -126,7 +126,27 @@ export function swapToggles(buttons: Iterable<HTMLElement>, isOn: (b: HTMLElemen
 }
 
 export function portraitHTML(url: string | undefined, main: string, dark: string, cls = ''): string {
+  // Beta 2.9: a portrait still being drawn (Game.portraitFor) — the frame waits, fillPortrait puts the picture in
+  if (url?.startsWith(PORTRAIT_PENDING)) return `<div class="portrait ${cls} pending" style="--pc:${main};--pd:${dark}" data-pk="${esc(url.slice(PORTRAIT_PENDING.length))}"></div>`;
   return `<div class="portrait ${cls}" style="--pc:${main};--pd:${dark}">${url ? `<img src="${url}" alt="" draggable="false"/>` : ''}</div>`;
+}
+
+/** Beta 2.9: what Game.portraitFor returns for a portrait not drawn yet (followed by its key). */
+export const PORTRAIT_PENDING = 'pending:';
+
+/** A portrait is ready: into every frame on the page waiting for it (faded in). */
+export function fillPortrait(key: string, url: string): void {
+  for (const el of document.querySelectorAll<HTMLElement>('.portrait.pending[data-pk]')) {
+    if (el.dataset.pk !== key) continue;
+    el.classList.remove('pending');
+    delete el.dataset.pk;
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = '';
+    img.draggable = false;
+    img.className = 'late';
+    el.appendChild(img);
+  }
 }
 
 /** Animate a number in an element from `from` to `to`. */

@@ -3,6 +3,7 @@ import type PocketBase from 'pocketbase';
 import type { OfferRevision } from '../config/offer.config';
 import { APP_VERSION } from '../config/version';
 import { orderOf, type PayEnv, type PaymentPage, type ServerOrder } from '../meta/Payments';
+import { isLegalDigest, type LegalSubmission } from './legal';
 
 // Alpha 1.8.1 — the game's only door to the accounts server: the official PocketBase JS SDK plus
 // the PRIME routes (backend/pb_hooks). Every failure becomes a PrimeApiError with a `kind` the
@@ -93,6 +94,7 @@ export interface RegisterInput {
   /** 1.8.4: the versions of the documents the player ticked, and of the privacy notice shown. */
   accept?: Record<string, number>;
   privacy?: number;
+  proofs?: LegalSubmission['proofs'];
   /** 1.8.4: the solved one-time challenge (proof of work). */
   pow?: { id: string; nonce: string };
   /** 1.8.4: the hidden field people never fill. */
@@ -103,6 +105,7 @@ export interface RegisterInput {
 export interface LegalDoc {
   v: number;
   required: boolean;
+  hashes?: Record<'ru' | 'en', string>;
 }
 export type LegalInfo = Record<'terms' | 'consent' | 'privacy', LegalDoc>;
 
@@ -319,9 +322,10 @@ export interface ClaimResult {
   ttlMs: number;
 }
 
-/** After a registration: was the verification letter sent, or does the account wait for the administrator? */
+/** Registration response. An acknowledged public mail request can leave the delivery and account status private. */
 export interface RegisterResult {
   mailSent: boolean;
+  mailRequested?: boolean;
   manual: boolean;
   /** 1.8.4: seconds until «send again» is allowed. */
   retryAfter: number;
@@ -667,9 +671,14 @@ export class PrimeApi {
   async register(input: RegisterInput): Promise<RegisterResult> {
     const body: Rec = { nickname: input.nickname.trim(), email: normEmail(input.email), password: input.password, passwordConfirm: input.passwordConfirm };
     if (input.invite) body.invite = input.invite.trim();
-    for (const k of ['age', 'country', 'lang', 'accept', 'privacy', 'pow', 'website'] as const) if (input[k] !== undefined) body[k] = input[k];
+    for (const k of ['age', 'country', 'lang', 'accept', 'privacy', 'proofs', 'pow', 'website'] as const) if (input[k] !== undefined) body[k] = input[k];
     const r = await this.call((o) => this.pb.send<Rec>('/api/prime/register', { ...o, method: 'POST', body }));
-    return { mailSent: r.mailSent === true, manual: r.verification === 'manual', retryAfter: int(r.retryAfter) || 60 };
+    return {
+      mailSent: r.mailSent === true,
+      ...(r.mailSent === null ? { mailRequested: true } : {}),
+      manual: r.verification === 'manual',
+      retryAfter: int(r.retryAfter) || 60,
+    };
   }
 
   /** 1.8.4: a fresh one-time challenge for the next registration attempt. */
@@ -685,7 +694,7 @@ export class PrimeApi {
   }
 
   /** 1.8.4: accept the current documents (and answer the age question); what is still needed afterwards. */
-  async acceptLegal(b: { accept: Record<string, number>; privacy?: number; lang: 'ru' | 'en'; age?: number; country?: string }): Promise<string[]> {
+  async acceptLegal(b: LegalSubmission & { age?: number; country?: string }): Promise<string[]> {
     const r = await this.call((o) => this.pb.send<Rec>('/api/prime/legal/accept', { ...o, method: 'POST', body: b }));
     const l = (r.legal ?? {}) as Rec;
     return Array.isArray(l.needs) ? l.needs.filter((x): x is string => typeof x === 'string') : [];
@@ -714,7 +723,15 @@ export class PrimeApi {
     const m = r.registration === 'invite_only' || r.registration === 'public' ? r.registration : 'disabled';
     const sess = (r.session ?? {}) as Rec;
     const legal = r.legal && typeof r.legal === 'object' ? (r.legal as Rec) : null;
-    const doc = (d: unknown): LegalDoc => ({ v: int((d as Rec | undefined)?.v), required: (d as Rec | undefined)?.required === true });
+    const doc = (d: unknown): LegalDoc => {
+      const entry = (d ?? {}) as Rec;
+      const hashes = (entry.hashes ?? {}) as Rec;
+      const { ru, en } = hashes;
+      return {
+        v: int(entry.v), required: entry.required === true,
+        ...(isLegalDigest(ru) && isLegalDigest(en) && ru !== en ? { hashes: { ru, en } } : {}),
+      };
+    };
     const age = r.age && typeof r.age === 'object' ? (r.age as Rec) : null;
     return {
       registration: m,

@@ -36,6 +36,11 @@ export class ModelCache {
   private holo = new Map<string, CachedFighter>();
   private ghost = new Map<string, CachedFighter>();
 
+  /** Beta 2.9 FINAL POLISH: whether this look's rig is built already (the portrait queue builds it a frame ahead). */
+  has(look: string, copy: RigCopy = 0): boolean {
+    return this.map.has(keyOf(look, copy));
+  }
+
   get(look: string, copy: RigCopy = 0): CachedFighter {
     const key = keyOf(look, copy);
     let c = this.map.get(key);

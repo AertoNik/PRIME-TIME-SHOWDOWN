@@ -767,6 +767,34 @@ input {
 .portrait.round {
   border-radius: 50%;
 }
+/* Beta 2.9: a portrait still being drawn — a soft sweep (transform only), then the picture fades in */
+.portrait.pending::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.1) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: portrait-wait 1.1s linear infinite;
+}
+.portrait img.late {
+  animation: portrait-in 0.28s ease-out both;
+}
+@keyframes portrait-wait {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes portrait-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portrait.pending::after,
+  .portrait img.late {
+    animation: none;
+  }
+}
 
 .menu-actions {
   padding: 0 14px;

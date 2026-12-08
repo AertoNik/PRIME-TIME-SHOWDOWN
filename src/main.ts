@@ -44,14 +44,6 @@ if (!stage || !ui) {
   showFatal('Ошибка загрузки страницы.');
 } else if (!webglAvailable()) {
   showFatal('Ваш браузер не поддерживает WebGL. Попробуйте открыть игру в свежей версии Chrome, Safari или Firefox.');
-} else if (import.meta.env.DEV && new URLSearchParams(location.search).has('footlab')) {
-  // Beta 2.2: the foot lab — close-ups of the boots in any pose, before / after (dev builds only, never published)
-  document.getElementById('boot')?.remove();
-  void import('./dev/footLab').then((m) => m.runFootLab(stage));
-} else if (import.meta.env.DEV && new URLSearchParams(location.search).has('charlab')) {
-  // Beta 2.3: the character lab — every fighter and skin in any state, frame and view, in the game's light (dev only)
-  document.getElementById('boot')?.remove();
-  void import('./dev/charLab').then((m) => m.runCharLab(stage));
 } else {
   const game = new Game(stage, ui);
   document.getElementById('boot')?.remove();
@@ -59,15 +51,4 @@ if (!stage || !ui) {
     console.error(err);
     showFatal('Не удалось запустить игру. Обновите страницу.<br/><small style="opacity:.6">' + String(err?.message ?? err) + '</small>');
   });
-  // debugging handle for local development only (Alpha 1.8: not in the published build).
-  // This is not an anti-cheat: the progress lives in the browser and can still be edited there.
-  if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = game;
-  // 1.9.1: ?preview=league — the league screens with made-up data, no server (dev builds only, never published)
-  if (import.meta.env.DEV && new URLSearchParams(location.search).has('preview')) void import('./dev/leaguePreview').then((m) => m.installLeaguePreview(game));
-  // 1.9.8: __occlusion('backlot') / __occlusionAll() — does a set hang between the battle camera and the fighters (dev only)
-  if (import.meta.env.DEV) void import('./dev/occlusionProbe').then((m) => m.installOcclusionProbe(game));
-  // 1.9.8: __tapAudit() / __tapAuditAll() — controls covered by something on top (dead taps on a phone; dev only)
-  if (import.meta.env.DEV) void import('./dev/tapAudit').then((m) => m.installTapAudit(game));
-  // Beta 2.7.5: __fx.shot(sku, ms) — a cosmetic effect in the PRIME SHOP fitting room, frozen at a moment (dev only)
-  if (import.meta.env.DEV) void import('./dev/fxLab').then((m) => m.installFxLab(game));
 }
